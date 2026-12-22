@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="description" content="Cas.Sn, des discussions anonymes en direct au Sénégal.">
+  <title>Cas.Sn — Discussions anonymes</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="flag-sn" viewBox="0 0 30 20"><path fill="#00853f" d="M0 0h10v20H0z"/><path fill="#fdef42" d="M10 0h10v20H10z"/><path fill="#e31b23" d="M20 0h10v20H20z"/><path fill="#00853f" d="m15 5.8 1 3.1h3.3l-2.7 1.9 1 3.1-2.6-1.9-2.6 1.9 1-3.1-2.7-1.9H14z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H8l-4 2v-5a7.5 7.5 0 1 1 16-4.5Z"/><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" stroke-width="3" stroke-linecap="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 22V4m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Cas.Sn, accueil">
+        <span class="brand-icon"><svg class="icon"><use href="#i-chat"/></svg></span>
+        <span>Cas<span class="brand-accent">.</span>Sn</span>
+        <svg class="senegal-flag brand-flag" aria-hidden="true"><use href="#flag-sn"/></svg>
+      </a>
+      <nav class="header-nav" aria-label="Navigation principale">
+        <a href="#how">Comment ça marche</a>
+        <a href="#tarif">Tarif</a>
+      </nav>
+      <div class="online-count"><span class="online-dot"></span><b id="onlineCount">0</b><span>en ligne</span></div>
+      <button class="header-access" id="accessBtn" type="button"><svg class="icon"><use href="#i-person"/></svg><span>Mon accès</span></button>
+    </div>
+  </header>
+
+  <main>
+    <div id="landing">
+      <section class="hero layout">
+        <div class="hero-intro">
+          <div class="eyebrow"><svg class="senegal-flag" aria-label="Drapeau du Sénégal"><use href="#flag-sn"/></svg><span>Le Sénégal en discussion</span></div>
+          <h1>Parle à quelqu’un.<br><span>À ton rythme.</span></h1>
+          <p class="lead">Une personne au hasard, une conversation en direct. Choisis ce que tu veux partager et lance-toi en toute simplicité.</p>
+          <div class="hero-signals">
+            <span><svg class="icon"><use href="#i-person"/></svg> Sans profil public</span>
+            <span><i class="online-dot"></i> En direct</span>
+          </div>
+
+          <figure class="featured-photo">
+            <div class="scene-stage" id="sceneStage">
+              <img id="scenePoster" src="/images/car-rapide.png" alt="Car rapide coloré dans une rue du Sénégal">
+              <div id="sceneCanvas" class="scene-canvas" aria-hidden="true"></div>
+              <span class="scene-tag" id="sceneTag" hidden>AMOUL ARRÊT</span>
+            </div>
+            <figcaption>SIKANAM PASSE <small>AY THIAAA · MOU GAW </small></figcaption>
+            <div class="scene-controls" id="sceneControls" hidden>
+              <button id="scenePause" type="button" aria-pressed="false">Mettre en pause</button>
+              <button id="scenePhoto" type="button" aria-pressed="false">Voir la photo</button>
+            </div>
+          </figure>
+
+          <div class="price-strip" id="tarif">
+            <span class="wave-logo-chip"><img src="/images/wave-logo.png" alt="Wave"></span>
+            <div><strong>Accès gratuit</strong><small>Discussions ouvertes temporairement</small></div>
+            <button class="photo-pay-button" id="photoPayBtn" type="button"><span>Choisir mes préférences</span> <svg class="icon"><use href="#i-arrow"/></svg></button>
+          </div>
+          <div class="preview-entry">
+            <button class="sub-button preview-button" id="previewBtn" type="button">
+              <svg class="icon"><use href="#i-chat"/></svg> Voir les messages en aperçu
+            </button>
+            <small>Conversation animée, sans paiement</small>
+          </div>
+        </div>
+
+        <section class="setup-card" aria-labelledby="setupTitle">
+          <div class="card-heading">
+            <span class="card-icon"><svg class="icon"><use href="#i-spark"/></svg></span>
+            <div><p class="overline">TON ESPACE</p><h2 id="setupTitle">Prépare ta discussion</h2></div>
+          </div>
+          <p class="card-description">Trois choix rapides pour trouver une personne qui te convient.</p>
+          <form id="setupForm">
+            <fieldset>
+              <legend><span class="step-number">01</span> Je suis</legend>
+              <div class="choices two">
+                <label><input type="radio" name="gender" value="homme" required><span>Un homme</span></label>
+                <label><input type="radio" name="gender" value="femme" required><span>Une femme</span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend><span class="step-number">02</span> Je veux parler avec</legend>
+              <div class="choices three">
+  <label><input type="checkbox" name="target" value="homme" checked><span>Un homme</span></label>
+  <label><input type="checkbox" name="target" value="femme" checked><span>Une femme</span></label>
+  <label><input type="checkbox" name="target" value="indifferent" checked><span>Peu importe</span></label>
+</div>
+            </fieldset>
+            <fieldset>
+  <legend><span class="step-number">03</span> 👹Cas</legend>
+
+  <div class="choices topic-choices">
+    <label><input type="checkbox" name="topic" value="business"><span>💰 Business et argent</span></label>
+    <label><input type="checkbox" name="topic" value="amour"><span>❤️ Amour et relations</span></label>
+    <label><input type="checkbox" name="topic" value="vie"><span>🧠 Vie et mentalité</span></label>
+    <label><input type="checkbox" name="topic" value="amitie"><span>🤝 Amitié</span></label>
+    <label><input type="checkbox" name="topic" value="religion"><span>🙏 Religion</span></label>
+    <label><input type="checkbox" name="topic" value="tout" checked><span>🌍 Tout</span></label>
+  </div>
+</fieldset>
+            <button class="primary-button" id="continueBtn" type="submit"><span>Continuer</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+            <p class="form-note" id="formNote"><svg class="icon"><use href="#i-card"/></svg><span>Accès gratuit temporaire</span></p>
+          </form>
+        </section>
+      </section>
+
+      <section class="how-section" id="how">
+        <div class="layout">
+          <p class="overline">COMMENT ÇA MARCHE</p>
+          <h2>Une discussion en trois temps</h2>
+          <div class="how-grid">
+            <article><span class="how-icon"><svg class="icon"><use href="#i-person"/></svg></span><h3>Choisis tes préférences</h3><p>Indique ton profil, la personne recherchée et le type d’échange souhaité.</p></article>
+            <article><span class="how-icon"><svg class="icon"><use href="#i-card"/></svg></span><h3>Active ton accès</h3><p id="accessHowCopy">L’accès aux discussions est gratuit temporairement.</p></article>
+            <article><span class="how-icon"><svg class="icon"><use href="#i-chat"/></svg></span><h3>Discute en direct</h3><p>Rencontre une personne disponible. Tu peux passer à la suivante quand tu veux.</p></article>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="chat-view layout" id="chatView" hidden>
+      <div class="chat-card">
+        <div class="chat-header">
+          <div class="chat-heading"><span class="card-icon"><svg class="icon"><use href="#i-chat"/></svg></span><div><p class="overline" id="chatEyebrow">DISCUSSION ANONYME</p><h2 id="chatStatus" aria-live="polite">Recherche en cours…</h2></div></div>
+          <button class="icon-button" id="closeChatBtn" type="button" aria-label="Quitter la discussion"><svg class="icon"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="chat-meta"><span id="chatTopic">Recherche d’une personne compatible</span><span id="chatIdentity">Identité privée</span></div>
+        <p class="preview-notice" id="previewNotice" hidden>Exemple animé. Tu peux aussi écrire un message pour essayer.</p>
+        <div class="messages" id="messages" role="log" aria-live="polite"></div>
+        <div class="quiz-panel" id="quizPanel" hidden></div>
+        <form class="composer" id="messageForm">
+  <input id="messageInput" maxlength="500" autocomplete="off"
+    placeholder="Écris ton message…" aria-label="Ton message" disabled>
+
+  <button class="send-button" id="voiceBtn" type="button"
+    aria-label="Enregistrer un vocal" disabled>🎙️</button>
+
+  <button class="send-button" id="sendBtn" type="submit"
+    aria-label="Envoyer">
+    <svg class="icon"><use href="#i-arrow"/></svg>
+  </button>
+</form>
+
+<p id="voiceStatus" aria-live="polite" hidden></p>
+        <div class="chat-actions">
+          <button class="sub-button" id="nextBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg> <span id="nextLabel">Suivant</span></button>
+          <button class="sub-button" id="quizBtn" type="button"><svg class="icon"><use href="#i-spark"/></svg> Quiz</button>
+          <button class="sub-button report-button" id="reportBtn" type="button"><svg class="icon"><use href="#i-flag"/></svg> Signaler</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="layout footer-inner"><span>© Cas.Sn</span><span><svg class="senegal-flag" aria-label="Drapeau du Sénégal"><use href="#flag-sn"/></svg> Pensé pour le Sénégal</span></div>
+    <p class="layout" style="padding: 12px 0; color: #ffd386;">
+  ⚠️ Soyez prudent ! Discutez avec respect et gardez vos informations personnelles privées. Si un échange vous met mal à l’aise, cliquez sur « Signaler ».
+</p>
+  </footer>
+
+  <dialog id="paymentDialog">
+    <div class="dialog-header"><div><p class="overline">ACCÈS CAS.SN</p><h2>Activer les discussions</h2></div><button class="icon-button" data-close="paymentDialog" aria-label="Fermer"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <p class="dialog-copy">150 F CFA pour 72 heures d’accès. Choisis ton moyen de paiement.</p>
+    <p class="mode-notice" id="modeNotice" hidden></p>
+    <form id="paymentForm">
+      <div class="payment-choices">
+        <label><input type="radio" name="provider" value="wave" checked><span class="wave-logo-chip"><img src="/images/wave-logo.png" alt="Wave"></span></label>
+        <label id="orangeChoice"><input type="radio" name="provider" value="orange"><span class="provider-mark orange-mark">OM</span><b>Orange Money</b></label>
+      </div>
+      <button class="primary-button" id="payBtn" type="submit"><span>Continuer vers le paiement</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+    </form>
+    <section class="wave-manual-panel" id="waveManualPanel" hidden>
+      <a class="primary-button" id="waveOpen" href="#" target="_blank" rel="noopener noreferrer">
+        <span>Ouvrir Wave · 150 F</span><svg class="icon"><use href="#i-arrow"/></svg>
+      </a>
+      <p class="wave-instructions" id="waveInstructions">Le lien ouvre Wave pour Joks Bussiness. Vérifie le nom et le montant avant de payer, puis saisis ici la référence de transaction.</p>
+      <form class="restore-form" id="waveRequestForm">
+        <label for="waveReference">Référence Wave</label>
+        <input id="waveReference" maxlength="64" autocomplete="off" placeholder="Ex. TCN4Y4ZC3FM" required>
+        <button class="sub-button" type="submit">Envoyer ma demande</button>
+      </form>
+      <p class="mode-notice" id="waveRequestStatus" hidden></p>
+      <button class="sub-button" id="refreshWave" type="button" hidden>Actualiser l’état</button>
+    </section>
+    <p class="inline-error" id="paymentError" role="alert" hidden></p>
+    <div id="pendingBox" class="pending-box" hidden>
+      <p>Un paiement est en attente.</p>
+      <a id="resumePayment" class="sub-button" href="#">Reprendre le paiement</a>
+      <button id="refreshPayment" class="sub-button" type="button">Vérifier l’état</button>
+    </div>
+  </dialog>
+
+  <dialog id="accessDialog">
+    <div class="dialog-header"><div><p class="overline">CAS.SN</p><h2>Mon accès</h2></div><button class="icon-button" data-close="accessDialog" aria-label="Fermer"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <p class="dialog-copy" id="accessStatus">Aucun accès actif.</p>
+    <button class="sub-button" id="refreshAccess" type="button" hidden>Actualiser l’état</button>
+    <div class="recovery-box" id="recoveryBox" hidden><strong>Code de récupération</strong><p>Garde ce code pour retrouver ton accès sur un autre navigateur.</p><code id="recoveryCode"></code></div>
+    <form id="restoreForm" class="restore-form">
+      <label for="restoreCode">Restaurer un accès</label>
+      <input id="restoreCode" autocomplete="off" placeholder="Saisis ton code de récupération" required>
+      <button class="sub-button" type="submit">Restaurer</button>
+    </form>
+    <p class="inline-error" id="restoreError" role="alert" hidden></p>
+    <div class="display-options">
+      <strong>Affichage et vibrations</strong>
+      <label><input id="reduceMotion" type="checkbox"> Réduire les animations</label>
+      <label><input id="messageVibration" type="checkbox"> Vibrer à la réception sur mobile</label>
+      <small id="vibrationNote">Désactivé par défaut.</small>
+    </div>
+  </dialog>
+
+  <dialog id="reportDialog">
+    <div class="dialog-header"><div><p class="overline">DISCUSSION</p><h2>Signaler la personne</h2></div><button class="icon-button" data-close="reportDialog" aria-label="Fermer"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <p class="dialog-copy">Indique brièvement la raison. La discussion sera terminée.</p>
+    <form id="reportForm" class="restore-form">
+      <label for="reportReason">Raison du signalement</label>
+      <input id="reportReason" maxlength="120" required placeholder="Ex. propos blessants">
+      <button class="primary-button" type="submit"><span>Envoyer le signalement</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+  <script type="module" src="/scene.js"></script>
+</body>
+</html>

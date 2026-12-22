@@ -1,0 +1,979 @@
+const $ = id => document.getElementById(id);
+const topics = {
+  problemes: "Parler de ses problèmes",
+  divertissement: "Se divertir",
+  libre: "Discussion libre"
+};
+let state = null;
+let socket = null;
+let currentPrefs = null;
+let matched = false;
+let toastTimer;
+let previewMode = false;
+let previewTimers = [];
+let previewReply = 0;
+const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+function readSetting(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeSetting(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch {}
+}
+function applyMotion(reduced) {
+  document.documentElement.classList.toggle("reduce-motion", reduced);
+  $("reduceMotion").checked = reduced;
+  window.dispatchEvent(new CustomEvent("cas-motion-change", { detail: { reduced } }));
+}
+const savedMotion = readSetting("cas_reduce_motion");
+applyMotion(savedMotion === null ? motionQuery.matches : savedMotion === "true");
+$("reduceMotion").addEventListener("change", event => {
+  writeSetting("cas_reduce_motion", event.target.checked);
+  applyMotion(event.target.checked);
+});
+motionQuery.addEventListener("change", event => {
+  if (readSetting("cas_reduce_motion") === null) applyMotion(event.matches);
+});
+const canVibrate = typeof navigator.vibrate === "function";
+$("messageVibration").disabled = !canVibrate;
+$("messageVibration").checked = canVibrate && readSetting("cas_vibration") === "true";
+$("vibrationNote").textContent = canVibrate
+  ? "Désactivé par défaut. Dépend du téléphone et du navigateur."
+  : "La vibration n’est pas disponible dans ce navigateur.";
+$("messageVibration").addEventListener("change", event => {
+  writeSetting("cas_vibration", event.target.checked);
+});
+
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3500);
+}
+async function api(url, body) {
+  const response = await fetch(url, body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "La demande a échoué.");
+  return data;
+}
+function setError(id, message = "") {
+  $(id).textContent = message;
+  $(id).hidden = !message;
+}
+function updateState(data) {
+  state = data;
+  const freeAccess = state.mode === "free";
+  const priceStrip = $("tarif");
+  priceStrip.querySelector(".wave-logo-chip").style.display = freeAccess ? "none" : "";
+  priceStrip.querySelector("strong").innerHTML = freeAccess ? "Accès gratuit" : "150 F CFA <span>/ 3 jours</span>";
+  priceStrip.querySelector("small").textContent = freeAccess
+    ? "Discussions ouvertes temporairement" : "Un accès de 72 heures aux discussions";
+  $("accessHowCopy").textContent = freeAccess
+    ? "L’accès aux discussions est gratuit temporairement."
+    : "150 F CFA donnent accès aux discussions pendant 72 heures.";
+  $("continueBtn").querySelector("span").textContent = state.access.active ? "Chercher une personne" : "Continuer";
+  $("photoPayBtn").querySelector("span").textContent = state.access.active ? "Voir mon accès" : state.mode === "free" ? "Choisir mes préférences" : "Payer avec Wave";
+  $("formNote").querySelector("span").textContent = state.access.active
+    ? "Ton accès est actif"
+    : state.mode === "free" ? "Accès gratuit temporaire"
+      : state.mode === "sandbox" ? "150 F CFA / 3 jours · test PayDunya"
+        : "150 F CFA pour 3 jours d’accès";
+  $("accessStatus").textContent = state.access.active
+    ? "Accès actif jusqu’au " + new Date(state.access.validUntil).toLocaleString("fr-FR", {
+      dateStyle: "medium", timeStyle: "short"
+    }) + (["live", "wave-link"].includes(state.mode) ? "." : " (" + (state.mode === "free" ? "accès gratuit" : "test") + ").")
+    : state.waveRequest?.status === "pending" ? "Ta demande Wave est en attente de validation." : "Aucun accès actif.";
+  const wavePending = state.waveRequest?.status === "pending";
+  $("recoveryBox").hidden = !state.access.active && !wavePending;
+  $("refreshAccess").hidden = !wavePending;
+  $("recoveryCode").textContent = state.recoveryCode.match(/.{1,4}/g).join("-");
+  $("pendingBox").hidden = !state.pending;
+  $("paymentForm").hidden = Boolean(state.pending);
+  if (state.pending) {
+    $("resumePayment").href = state.pending.url;
+    $("resumePayment").textContent = "Reprendre avec " + (state.pending.provider === "wave" ? "Wave" : "Orange Money");
+  }
+  $("modeNotice").hidden = ["live", "wave-link"].includes(state.mode);
+  $("modeNotice").textContent = state.mode === "free"
+    ? "Accès gratuit temporaire. Aucun paiement demandé."
+    : "Mode test PayDunya. Aucun paiement réel n’est effectué.";
+  $("payBtn").querySelector("span").textContent = state.mode === "free"
+    ? "Activer l’accès gratuit" : "Continuer vers le paiement";
+  $("orangeChoice").hidden = !state.orangeEnabled || wavePending;
+  $("orangeChoice").querySelector("input").disabled = !state.orangeEnabled || wavePending;
+  if (!state.orangeEnabled || wavePending) $("paymentForm").querySelector('input[value="wave"]').checked = true;
+  updatePaymentChoice();
+}
+function updatePaymentChoice() {
+  if (!state) return;
+  const provider = new FormData($("paymentForm")).get("provider");
+  const manual = state.mode === "wave-link" && provider === "wave" && !state.pending;
+  $("payBtn").hidden = manual;
+  $("waveManualPanel").hidden = !manual;
+  if (!manual) return;
+  const pending = state.waveRequest?.status === "pending";
+  const rejected = state.waveRequest?.status === "rejected";
+  $("waveOpen").href = state.waveUrl;
+  $("waveOpen").hidden = pending;
+  $("waveInstructions").hidden = pending;
+  $("waveRequestForm").hidden = pending;
+  $("waveRequestStatus").hidden = !pending && !rejected;
+  $("waveRequestStatus").textContent = pending
+    ? "Demande envoyée. Le responsable doit confirmer le paiement dans Wave Business avant d’activer ton accès."
+    : rejected ? "La demande précédente a été refusée. Vérifie la référence avant de la renvoyer." : "";
+  $("refreshWave").hidden = !pending;
+}
+const targetBoxes = Array.from(
+  $("setupForm").querySelectorAll('input[name="target"]')
+);
+
+const anyTarget = targetBoxes.find(
+  box => box.value === "indifferent"
+);
+
+const specificTargets = targetBoxes.filter(
+  box => box.value !== "indifferent"
+);
+
+if (anyTarget) {
+  targetBoxes.forEach(box => {
+    box.addEventListener("change", () => {
+      if (box === anyTarget) {
+        specificTargets.forEach(item => {
+          item.checked = anyTarget.checked;
+        });
+      } else {
+        anyTarget.checked = specificTargets.every(
+          item => item.checked
+        );
+      }
+    });
+  });
+}
+
+function getPreferences() {
+  const form = new FormData($("setupForm"));
+  const targets = form.getAll("target");
+
+  let target = targets[0] || null;
+
+  if (
+    targets.includes("indifferent") ||
+    (targets.includes("homme") && targets.includes("femme"))
+  ) {
+    target = "indifferent";
+  }
+
+  if (!target) {
+    toast("Choisis au moins une personne recherchée.");
+  }
+
+  return {
+    gender: form.get("gender"),
+    target,
+    topics: form.getAll("topic")
+  };
+}
+
+function validPreferences(prefs) {
+  const allowed = [
+    "business", "amour", "vie",
+    "amitie", "religion", "tout"
+  ];
+
+  return prefs &&
+    ["homme", "femme"].includes(prefs.gender) &&
+    ["homme", "femme", "indifferent"].includes(prefs.target) &&
+    Array.isArray(prefs.topics) &&
+    prefs.topics.length > 0 &&
+    prefs.topics.every(topic => allowed.includes(topic));
+}
+
+function savePreferences(prefs) {
+  try {
+    sessionStorage.setItem(
+      "cas_preferences", JSON.stringify(prefs)
+    );
+  } catch {}
+}
+
+function restorePreferences() {
+  try {
+    const prefs = JSON.parse(
+      sessionStorage.getItem("cas_preferences")
+    );
+
+    if (!validPreferences(prefs)) return null;
+
+    const form = $("setupForm");
+
+    form.querySelectorAll('input[name="gender"]')
+      .forEach(input => {
+        input.checked = input.value === prefs.gender;
+      });
+
+    form.querySelectorAll('input[name="target"]')
+      .forEach(input => {
+        input.checked = prefs.target === "indifferent" ||
+          input.value === prefs.target;
+      });
+
+    form.querySelectorAll('input[name="topic"]')
+      .forEach(input => {
+        input.checked = prefs.topics.includes("tout") ||
+          prefs.topics.includes(input.value);
+      });
+
+    return prefs;
+  } catch {
+    return null;
+  }
+}
+
+function setMatched(value) {
+  matched = value;
+  $("voiceBtn").disabled = !value || previewMode;
+if (!value) cancelVoiceRecording();
+  $("messageInput").disabled = !value;
+  $("sendBtn").disabled = !value;
+  $("quizBtn").disabled = !value;
+  $("reportBtn").disabled = !value;
+  if (!value) $("quizPanel").hidden = true;
+}
+function clearMessages() {
+  $("messages").querySelectorAll("audio").forEach(player => {
+    player.pause();
+    if (player.src.startsWith("blob:")) {
+      URL.revokeObjectURL(player.src);
+    }
+  });
+
+  $("messages").replaceChildren();
+}
+function addSystem(text) {
+  const item = document.createElement("div");
+  item.className = "system-message";
+  item.textContent = text;
+  $("messages").append(item);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+function addMessage(text, mine) {
+  const item = document.createElement("div");
+  item.className = "bubble " + (mine ? "mine" : "theirs");
+  item.textContent = text;
+  $("messages").append(item);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+function later(callback, delay) {
+  const reduced = document.documentElement.classList.contains("reduce-motion");
+  previewTimers.push(setTimeout(() => { if (previewMode) callback(); }, reduced ? 0 : delay));
+}
+function showTyping() {
+  const item = document.createElement("div");
+  item.className = "system-message typing-indicator";
+  item.id = "previewTyping";
+  item.textContent = "L’autre personne écrit…";
+  $("messages").append(item);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+function previewIncoming(text) {
+  $("previewTyping")?.remove();
+  addMessage(text, false);
+  if (canVibrate && $("messageVibration").checked) navigator.vibrate(15);
+}
+function stopPreview() {
+  previewTimers.forEach(clearTimeout);
+  previewTimers = [];
+  previewMode = false;
+  previewReply = 0;
+  $("chatEyebrow").textContent = "DISCUSSION ANONYME";
+  $("chatIdentity").textContent = "Identité privée";
+  $("previewNotice").hidden = true;
+  $("nextLabel").textContent = "Suivant";
+  $("quizBtn").hidden = false;
+  $("reportBtn").hidden = false;
+}
+function startPreview() {
+  stopPreview();
+  previewMode = true;
+  currentPrefs = null;
+  $("landing").hidden = true;
+  $("chatView").hidden = false;
+  $("chatEyebrow").textContent = "APERÇU";
+  $("chatStatus").textContent = "Aperçu de discussion";
+  $("chatTopic").textContent = "Conversation simulée";
+  $("chatIdentity").textContent = "Sans paiement";
+  $("previewNotice").hidden = false;
+  $("nextLabel").textContent = "Rejouer";
+  $("quizBtn").hidden = true;
+  $("reportBtn").hidden = true;
+  setMatched(true);
+  $("messageInput").disabled = true;
+  $("sendBtn").disabled = true;
+  clearMessages();
+  addMessage("Salut 👋", false);
+  later(() => addMessage("Salut ! Ça va ?", true), 650);
+  later(showTyping, 1200);
+  later(() => previewIncoming("Oui, merci ! Tu passes une bonne journée ?"), 1900);
+  later(() => addMessage("Oui, je suis à Dakar aujourd’hui 😊", true), 2550);
+  later(() => {
+    $("messageInput").disabled = false;
+    $("sendBtn").disabled = false;
+  }, 2800);
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
+function searching() {
+  setMatched(false);
+  clearMessages();
+  $("chatStatus").textContent = "Recherche en cours…";
+  $("chatTopic").textContent = "Recherche d’une personne compatible";
+  addSystem("Nous cherchons une personne selon tes préférences.");
+}
+function startChat(prefs) {
+    stopWelcomeMusic();
+  stopPreview();
+  currentPrefs = prefs;
+  savePreferences(prefs);
+  $("landing").hidden = true;
+  $("chatView").hidden = false;
+  searching();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (socket?.connected) socket.emit("find-partner", prefs);
+  else if (socket) socket.on("partner-recording", active => {
+  $("partnerRecording")?.remove();
+
+  if (!active || !matched || previewMode) return;
+
+  const message = document.createElement("div");
+  message.id = "partnerRecording";
+  message.className = "system-message";
+  message.textContent = "🎙️ L’autre personne enregistre un vocal…";
+
+  $("messages").append(message);
+  $("messages").scrollTop = $("messages").scrollHeight;
+});
+
+socket.on("new-voice", data => {
+  if (!matched || previewMode || !data?.audio) return;
+
+  const mine = data.sender === socket.id;
+  if (!mine) $("partnerRecording")?.remove();
+
+  const bubble = document.createElement("div");
+  bubble.className = "bubble " + (mine ? "mine" : "theirs");
+  bubble.style.width = "min(78%, 320px)";
+
+  const title = document.createElement("span");
+  title.style.cssText =
+    "font-size:13px;font-weight:650;color:var(--voice-accent)";
+  title.textContent = "🎙️ Message vocal";
+
+  const wave = document.createElement("span");
+  wave.setAttribute("aria-hidden", "true");
+  wave.style.cssText =
+    "display:flex;align-items:center;gap:3px;height:34px;";
+
+  const bars = Array.from({ length: 36 }, () => {
+    const bar = document.createElement("span");
+    bar.style.cssText = `
+      flex:1;
+      min-width:1px;
+      height:4px;
+      border-radius:5px;
+      background:#627e91;
+      transition:background-color .18s;
+    `;
+    wave.append(bar);
+    return bar;
+  });
+
+  const player = document.createElement("audio");
+  player.controls = true;
+  player.preload = "metadata";
+  player.style.width = "100%";
+
+  const audio = new Blob([data.audio], {
+    type: data.mimeType
+  });
+
+  player.src = URL.createObjectURL(audio);
+
+  let duration = 0;
+
+  function formatTime(seconds) {
+    if (!Number.isFinite(seconds)) return "0:00";
+    const minutes = Math.floor(seconds / 60);
+    const rest = Math.floor(seconds % 60);
+    return minutes + ":" + String(rest).padStart(2, "0");
+  }
+
+  function updateWave() {
+    const total = duration ||
+      (Number.isFinite(player.duration) ? player.duration : 0);
+
+    const progress = total ? player.currentTime / total : 0;
+
+    bars.forEach((bar, index) => {
+      bar.style.backgroundColor = index / bars.length < progress
+        ? "var(--voice-accent, #80dfff)"
+        : "#627e91";
+    });
+
+    title.textContent = "🎙️ Message vocal · " +
+      formatTime(player.currentTime) +
+      " / " + formatTime(total);
+  }
+
+  player.addEventListener("timeupdate", updateWave);
+  player.addEventListener("loadedmetadata", updateWave);
+  player.addEventListener("ended", updateWave);
+
+  bubble.append(title, wave, player);
+  $("messages").append(bubble);
+  $("messages").scrollTop = $("messages").scrollHeight;
+
+  async function prepareWave() {
+    try {
+      const Offline = window.OfflineAudioContext ||
+        window.webkitOfflineAudioContext;
+
+      const context = new Offline(1, 1, 44100);
+      const decoded = await context.decodeAudioData(
+        await audio.arrayBuffer()
+      );
+
+      duration = decoded.duration;
+      const samples = decoded.getChannelData(0);
+
+      const peaks = bars.map((bar, index) => {
+        const start = Math.floor(index * samples.length / bars.length);
+        const end = Math.floor((index + 1) * samples.length / bars.length);
+        let peak = 0;
+
+        for (let i = start; i < end; i += 32) {
+          peak = Math.max(peak, Math.abs(samples[i]));
+        }
+
+        return peak;
+      });
+
+      const maximum = Math.max(...peaks, 0.001);
+
+      bars.forEach((bar, index) => {
+        bar.style.height = (4 + 26 * peaks[index] / maximum) + "px";
+      });
+
+      updateWave();
+    } catch {
+      wave.style.display = "none";
+    }
+  }
+
+  prepareWave();
+});
+
+socket.on("partner-left", () => {
+  $("partnerRecording")?.remove();
+});
+
+socket.on("disconnect", () => {
+  $("partnerRecording")?.remove();
+});
+
+socket.connect();
+}
+function showLanding() {
+  stopPreview();
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("preview")) {
+    url.searchParams.delete("preview");
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+  }
+  setMatched(false);
+  $("chatView").hidden = true;
+  $("landing").hidden = false;
+  currentPrefs = null;
+  clearMessages();
+}
+function openPayment() {
+    setError("paymentError", state?.access?.blocked
+    ? "Discussion bloquée après 11 signalements. Un paiement ne la réactive pas."
+    : "");
+  if (!$("paymentDialog").open) $("paymentDialog").showModal();
+}
+$("photoPayBtn").addEventListener("click", () => {
+  if (state?.mode === "free" && !state.access.active) {
+    $("setupForm").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  if (!state) return toast("Le site se charge. Réessaie dans un instant.");
+  if (state.access.active) {
+    setError("restoreError");
+    $("accessDialog").showModal();
+    return;
+  }
+  currentPrefs = null;
+  try { sessionStorage.removeItem("cas_preferences"); } catch {}
+  openPayment();
+});
+function connectSocket() {
+  socket = io({ autoConnect: false });
+  socket.on("connect", () => {
+    if (!$("chatView").hidden && currentPrefs) {
+      searching();
+      socket.emit("find-partner", currentPrefs);
+    }
+  });
+  socket.on("online-count", count => { $("onlineCount").textContent = count; });
+  socket.on("searching", () => {
+    if (!previewMode && !$("chatView").hidden) searching();
+  });
+  socket.on("matched", data => {
+    if (previewMode || $("chatView").hidden) return;
+    setMatched(true);
+    clearMessages();
+    $("chatStatus").textContent = "Connecté — discussion libre";
+    $("chatTopic").textContent = (topics[data.topic] || "Discussion libre") +
+      " · " + (data.partnerGender === "femme" ? "Une femme" : "Un homme");
+    addSystem("Vous êtes connectés. Dis bonjour !");
+    $("messageInput").focus();
+  });
+  socket.on("new-message", data => {
+    if (!previewMode && !$("chatView").hidden) {
+      const mine = data.sender === socket.id;
+      addMessage(data.text, mine);
+      if (!mine && canVibrate && $("messageVibration").checked) navigator.vibrate(15);
+    }
+  });
+  socket.on("chat-reset", () => { if (!previewMode && !$("chatView").hidden) clearMessages(); });
+  socket.on("partner-left", () => {
+    if (previewMode || $("chatView").hidden) return;
+    setMatched(false);
+    $("chatStatus").textContent = "Discussion terminée";
+    addSystem("La personne a quitté la discussion. Appuie sur Suivant pour continuer.");
+  });
+    socket.on("report-received", () => {
+    showLanding();
+    toast("Signalement enregistré. La discussion est terminée.");
+  });
+
+  socket.on("access-required", async () => {
+    if (previewMode) return;
+
+    const prefs = currentPrefs;
+    showLanding();
+
+    try {
+      updateState(await api("/api/bootstrap"));
+    } catch {
+      toast("Impossible de vérifier ton accès.");
+      return;
+    }
+
+    if (state.access.blocked) {
+      toast("Discussion bloquée après 11 signalements.");
+      return;
+    }
+
+    if (prefs) {
+      currentPrefs = prefs;
+      openPayment();
+    }
+
+    toast("Ton accès a expiré.");
+  });
+  socket.on("preferences-error", () => { showLanding(); toast("Vérifie tes préférences."); });
+  socket.on("disconnect", () => {
+    if (!previewMode && !$("chatView").hidden) {
+      setMatched(false);
+      $("chatStatus").textContent = "Reconnexion…";
+      addSystem("Connexion interrompue. Nous allons relancer la recherche.");
+    }
+  });
+  socket.on("quiz-question", data => {
+    const panel = $("quizPanel");
+    panel.replaceChildren();
+    panel.hidden = false;
+    const question = document.createElement("p");
+    question.textContent = "Quiz · " + data.q;
+    panel.append(question);
+    data.a.forEach((answer, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "sub-button";
+      button.textContent = answer;
+      button.addEventListener("click", () => {
+        socket.emit("quiz-answer", index);
+        panel.querySelectorAll("button").forEach(item => { item.disabled = true; });
+      });
+      panel.append(button);
+    });
+  });
+  socket.on("quiz-result", data => toast(data.correct ? "Bonne réponse !" : "Ce n’est pas la bonne réponse."));
+  socket.connect();
+}
+
+$("setupForm").addEventListener("submit", async event => {
+  event.preventDefault();  if (state?.access?.blocked) {
+    toast("Discussion bloquée après 11 signalements.");
+    return;
+  }
+  if (!state) return toast("Le site se charge. Réessaie dans un instant.");
+  const prefs = getPreferences();
+  if (!validPreferences(prefs)) return;
+  savePreferences(prefs);
+  currentPrefs = prefs;
+  if (state.mode === "free" && !state.access.active) {
+    try {
+      updateState(await api("/api/payments/free", {}));
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
+  }
+  if (state.access.active) startChat(prefs);
+  else openPayment();
+});
+$("previewBtn").addEventListener("click", startPreview);
+$("paymentForm").addEventListener("change", updatePaymentChoice);
+$("paymentForm").addEventListener("submit", async event => {
+  event.preventDefault();
+    setError("paymentError", state?.access?.blocked
+    ? "Discussion bloquée après 11 signalements. Un paiement ne la réactive pas."
+    : "");
+  if (!state) return;
+  $("payBtn").disabled = true;
+  try {
+    const provider = new FormData($("paymentForm")).get("provider");
+    if (state.mode === "wave-link" && provider === "wave") return;
+    if (state.mode === "free") {
+      updateState(await api("/api/payments/free", {}));
+      $("paymentDialog").close();
+      toast("Accès gratuit activé. Retrouve ton code dans Mon accès.");
+      if (validPreferences(currentPrefs)) startChat(currentPrefs);
+      else toast("Accès actif. Choisis tes préférences pour discuter.");
+    } else {
+      const result = await api("/api/payments/create", { provider });
+      window.location.assign(result.url);
+    }
+  } catch (error) {
+    setError("paymentError", error.message);
+    try { updateState(await api("/api/bootstrap")); } catch {}
+  } finally { $("payBtn").disabled = false; }
+});
+$("waveRequestForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  setError("paymentError");
+  const button = $("waveRequestForm").querySelector("button");
+  button.disabled = true;
+  try {
+    updateState(await api("/api/payments/wave-request", { reference: $("waveReference").value }));
+    $("waveReference").value = "";
+  } catch (error) { setError("paymentError", error.message); }
+  finally { button.disabled = false; }
+});
+async function refreshWaveStatus() {
+  try {
+    updateState(await api("/api/bootstrap"));
+    if (state.access.active) {
+      if ($("paymentDialog").open) $("paymentDialog").close();
+      if ($("accessDialog").open) $("accessDialog").close();
+      toast("Ton accès est actif.");
+      if (validPreferences(currentPrefs)) startChat(currentPrefs);
+    } else {
+      toast(state.waveRequest?.status === "pending" ? "La validation est encore en attente." : "État actualisé.");
+    }
+  } catch (error) {
+    if ($("paymentDialog").open) setError("paymentError", error.message);
+    else setError("restoreError", error.message);
+  }
+}
+$("refreshWave").addEventListener("click", refreshWaveStatus);
+$("refreshAccess").addEventListener("click", refreshWaveStatus);
+$("refreshPayment").addEventListener("click", async () => {
+  setError("paymentError");
+  $("refreshPayment").disabled = true;
+  try {
+    updateState(await api("/api/payments/refresh", {}));
+    if (state.access.active) {
+      $("paymentDialog").close();
+      toast("Ton accès est actif.");
+      if (currentPrefs) startChat(currentPrefs);
+    } else {
+      toast(state.pending ? "Le paiement est encore en attente." : "Aucun paiement en attente.");
+    }
+  } catch (error) { setError("paymentError", error.message); }
+  finally { $("refreshPayment").disabled = false; }
+});
+$("accessBtn").addEventListener("click", () => {
+  setError("restoreError");
+  $("accessDialog").showModal();
+});
+$("restoreForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  setError("restoreError");
+  try {
+    await api("/api/access/restore", { code: $("restoreCode").value });
+    window.location.assign("/");
+  } catch (error) { setError("restoreError", error.message); }
+});
+document.querySelectorAll("[data-close]").forEach(button => {
+  button.addEventListener("click", () => $(button.dataset.close).close());
+});
+$("closeChatBtn").addEventListener("click", () => {
+  if (!previewMode) socket?.emit("leave-chat");
+  showLanding();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+$("nextBtn").addEventListener("click", () => {
+  if (previewMode) return startPreview();
+  if (!socket?.connected || !currentPrefs) return;
+  searching();
+  socket.emit("next-partner");
+});
+$("messageForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const text = $("messageInput").value.trim();
+  if (!matched || !text) return;
+  if (previewMode) {
+    addMessage(text, true);
+    $("messageInput").value = "";
+    $("messageInput").focus();
+    $("messageInput").disabled = true;
+    $("sendBtn").disabled = true;
+    showTyping();
+    const replies = ["Je vois 😊 Tu veux m’en dire un peu plus ?", "C’est intéressant ! Raconte-moi.", "Merci pour ton message 👋"];
+    const reply = replies[previewReply++ % replies.length];
+    later(() => {
+      previewIncoming(reply);
+      $("messageInput").disabled = false;
+      $("sendBtn").disabled = false;
+      $("messageInput").focus();
+    }, 800);
+    return;
+  }
+  if (!socket?.connected) return;
+  socket.emit("send-message", text);
+  $("messageInput").value = "";
+  $("messageInput").focus();
+});
+$("quizBtn").addEventListener("click", () => { if (matched) socket.emit("start-quiz"); });
+$("reportBtn").addEventListener("click", () => {
+  if (!matched) return;
+  $("reportReason").value = "";
+  $("reportDialog").showModal();
+});
+$("reportForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const reason = $("reportReason").value.trim();
+  if (!reason || !matched) return;
+  socket.emit("report-partner", reason);
+  $("reportDialog").close();
+});
+document.querySelectorAll(".header-nav a").forEach(link => {
+  link.addEventListener("click", () => {
+    if (!$("chatView").hidden) {
+      socket?.emit("leave-chat");
+      showLanding();
+    }
+  });
+});
+
+async function initialize() {
+  $("continueBtn").disabled = true;
+  try {
+    updateState(await api("/api/bootstrap"));
+    connectSocket();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("preview") === "1") {
+      startPreview();
+      return;
+    }
+    const payment = params.get("payment");
+    if (payment) {
+      window.history.replaceState({}, "", window.location.pathname);
+      currentPrefs = restorePreferences();
+      if (payment === "return") {
+        try { updateState(await api("/api/payments/refresh", {})); }
+        catch (error) { toast(error.message); }
+      }
+      if (state.access.active) {
+        if (currentPrefs) startChat(currentPrefs);
+        else toast("Ton accès est actif. Choisis tes préférences pour discuter.");
+      } else {
+        openPayment();
+        if (payment === "cancel") toast("Paiement annulé. Tu peux vérifier son état.");
+      }
+    }
+  } catch {
+    toast("Impossible de charger Cas.Sn. Vérifie que le serveur est démarré.");
+  } finally { $("continueBtn").disabled = false; }
+}
+initialize();
+const topicBoxes = Array.from(
+  document.querySelectorAll('#setupForm input[name="topic"]')
+);
+
+const allTopicsBox = topicBoxes.find(box => box.value === "tout");
+const individualTopics = topicBoxes.filter(box => box.value !== "tout");
+
+if (allTopicsBox) {
+  individualTopics.forEach(box => {
+    box.checked = allTopicsBox.checked;
+  });
+
+  topicBoxes.forEach(box => {
+    box.addEventListener("change", () => {
+      if (box === allTopicsBox) {
+        individualTopics.forEach(item => {
+          item.checked = allTopicsBox.checked;
+        });
+      } else {
+        allTopicsBox.checked = individualTopics.every(item => item.checked);
+      }
+    });
+  });
+}
+let voiceSession = null;
+let voiceRequest = 0;
+let voiceOpening = false;
+
+function cancelVoiceRecording() {
+  voiceRequest++;
+
+  if (!voiceSession) return;
+
+  voiceSession.cancelled = true;
+
+  if (voiceSession.recorder.state === "recording") {
+    voiceSession.recorder.stop();
+  }
+}
+
+$("voiceBtn").addEventListener("click", async () => {
+  if (!matched || previewMode || !socket?.connected) return;
+
+  if (voiceSession) {
+    if (voiceSession.recorder.state === "recording") {
+      voiceSession.recorder.stop();
+    }
+    return;
+  }
+
+  if (voiceOpening) return;
+
+  if (!navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined") {
+    toast("Le micro est indisponible dans ce navigateur.");
+    return;
+  }
+
+  voiceOpening = true;
+  const request = ++voiceRequest;
+  let stream;
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: true
+    });
+
+    if (request !== voiceRequest || !matched ||
+        !socket?.connected) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+
+    const recorder = new MediaRecorder(stream, {
+      audioBitsPerSecond: 48000
+    });
+
+    const chunks = [];
+    const session = { recorder, cancelled: false };
+    voiceSession = session;
+
+    recorder.ondataavailable = event => {
+      if (event.data.size) chunks.push(event.data);
+    };
+
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(track => track.stop());
+      clearTimeout(session.timer);
+
+      if (socket?.connected) {
+        socket.emit("voice-recording", false);
+      }
+
+      try {
+        const mimeType = recorder.mimeType ||
+          chunks[0]?.type || "audio/webm";
+
+        const blob = new Blob(chunks, { type: mimeType });
+
+        if (blob.size > 900000) {
+          toast("Le vocal est trop long. Réessaie plus court.");
+        } else if (blob.size && !session.cancelled) {
+          const audio = await blob.arrayBuffer();
+
+          if (!session.cancelled && matched &&
+              socket?.connected) {
+            socket.emit("send-voice", { audio, mimeType });
+          }
+        }
+      } catch {
+        toast("Impossible d’envoyer le vocal.");
+      } finally {
+        voiceSession = null;
+        $("voiceBtn").textContent = "🎙️";
+        $("voiceStatus").hidden = true;
+      }
+    };
+
+    recorder.start();
+    socket.emit("voice-recording", true);
+
+    $("voiceBtn").textContent = "⏹️";
+    $("voiceStatus").textContent =
+      "🔴 Enregistrement… Appuie sur ⏹️ pour envoyer.";
+    $("voiceStatus").hidden = false;
+
+    session.timer = setTimeout(() => {
+      if (recorder.state === "recording") recorder.stop();
+    }, 60000);
+
+  } catch {
+    stream?.getTracks().forEach(track => track.stop());
+    voiceSession = null;
+    toast("Impossible d’utiliser le micro.");
+  } finally {
+    voiceOpening = false;
+  }
+});
+// Musique d'accueil Cas.Sn
+const welcomeMusic = new Audio("/accueil-mbalax.mp3");
+welcomeMusic.loop = true;
+welcomeMusic.volume = 1;
+
+let welcomeMusicFinished = false;
+
+function startWelcomeMusic() {
+  if (welcomeMusicFinished || $("landing").hidden) return;
+
+  welcomeMusic.play().catch(() => {});
+}
+
+function stopWelcomeMusic() {
+  welcomeMusicFinished = true;
+  welcomeMusic.pause();
+  welcomeMusic.currentTime = 0;
+
+  document.removeEventListener("click", startWelcomeMusic, true);
+  document.removeEventListener("keydown", startWelcomeMusic, true);
+}
+
+document.addEventListener("click", startWelcomeMusic, true);
+document.addEventListener("keydown", startWelcomeMusic, true);
+
+startWelcomeMusic();
