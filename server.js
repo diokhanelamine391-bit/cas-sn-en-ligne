@@ -1,0 +1,327 @@
+const express = require("express");
+const http = require("node:http");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+const { Server } = require("socket.io");
+const { readConfig, PRICE, DURATION_MS } = require("./lib/config");
+const { openStore } = require("./lib/store");
+const { preferences, compatible, sharedTopic } = require("./lib/matching");
+const { makePayDunya, refreshPayment, CHANNELS } = require("./lib/payments");
+
+const QUESTIONS = [
+  { q: "Quelle est la capitale du Sénégal ?", a: ["Thiès", "Dakar", "Saint-Louis"], correct: 1 },
+  { q: "Combien de couleurs compte le drapeau du Sénégal ?", a: ["2", "3", "4"], correct: 1 },
+  { q: "Quel océan borde le Sénégal ?", a: ["Atlantique", "Indien", "Pacifique"], correct: 0 },
+  { q: "Quel animal figure sur les armoiries du Sénégal ?", a: ["Lion", "Éléphant", "Cheval"], correct: 0 }
+];
+
+function sessionId(cookie = "") {
+  const entry = cookie.split(";").map(part => part.trim()).find(part => part.startsWith("cas_session="));
+  return entry ? entry.slice("cas_session=".length) : "";
+}
+
+function createCasServer(config, options = {}) {
+  const store = options.store || openStore(config.dataDir);
+  const gateway = options.gateway || makePayDunya({ ...config, mode: config.mode === "wave-link" ? "live" : config.mode });
+  const paydunyaEnabled = ["sandbox", "live"].includes(config.mode) || Boolean(config.orangeEnabled);
+  const app = express();
+  const server = http.createServer(app);
+  const io = new Server(server);
+  const waiting = new Map();
+  const rooms = new Map();
+  const creating = new Set();
+
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "32kb" }));
+  app.use(express.urlencoded({ extended: true, limit: "32kb" }));
+
+  function setSession(res, id) {
+    res.cookie("cas_session", id, {
+      httpOnly: true, sameSite: "lax", secure: config.publicUrl.startsWith("https://"),
+      maxAge: 365 * 24 * 60 * 60 * 1000, path: "/"
+    });
+  }
+  function accessInfo(id) {
+  const until = store.getUntil(id, config.mode);
+  const blocked = store.isBlocked(id);
+
+  return {
+    active: !blocked && until > Date.now(),
+    validUntil: until || null,
+    blocked
+  };
+}
+  function bootstrap(id) {
+    const pending = !paydunyaEnabled || accessInfo(id).active ? [] : store.pendingPayments(id, config.mode);
+    return {
+      mode: config.mode, price: PRICE, durationHours: DURATION_MS / 3600000,
+      access: accessInfo(id),
+      recoveryCode: store.getVisitor(id).recovery_code,
+      waveUrl: config.mode === "wave-link" ? config.waveUrl : null,
+      orangeEnabled: config.mode !== "wave-link" || Boolean(config.orangeEnabled),
+      waveRequest: config.mode === "wave-link" ? store.latestWaveRequest(id) || null : null,
+      pending: pending[0] ? { provider: pending[0].provider, url: pending[0].checkout_url } : null
+    };
+  }
+  const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+  app.post("/api/payments/notify", asyncRoute(async (req, res) => {
+    let data = req.body?.data || req.body;
+    if (typeof data === "string") {
+      try { data = JSON.parse(data); } catch { return res.sendStatus(400); }
+    }
+    const token = data?.invoice?.token || data?.token;
+    const payment = typeof token === "string" ? store.getPayment(token) : null;
+    if (payment && payment.mode === config.mode && paydunyaEnabled) {
+      await refreshPayment(store, gateway, payment);
+    }
+    res.sendStatus(200);
+  }));
+
+  app.use("/api", (req, res, next) => {
+    let visitor = store.getVisitor(sessionId(req.headers.cookie));
+    if (!visitor) {
+      visitor = store.createVisitor();
+      setSession(res, visitor.id);
+    }
+    req.visitor = visitor;
+    next();
+  });
+  app.get("/api/bootstrap", (req, res) => res.json(bootstrap(req.visitor.id)));
+  app.get("/api/status", (_req, res) => res.json({ online: io.engine.clientsCount }));
+  app.post("/api/access/restore", (req, res) => {
+    const code = typeof req.body?.code === "string" ? req.body.code.replace(/[\s-]/g, "").toUpperCase() : "";
+    const visitor = code ? store.findRecovery(code) : null;
+    const pending = visitor && config.mode === "wave-link" && store.latestWaveRequest(visitor.id)?.status === "pending";
+    if (!visitor || (store.getUntil(visitor.id, config.mode) <= Date.now() && !pending)) {
+      return res.status(404).json({ error: "Code introuvable ou accès expiré." });
+    }
+    setSession(res, visitor.id);
+    res.json(bootstrap(visitor.id));
+  });
+  app.post("/api/payments/free", (req, res) => {
+    if (config.mode !== "free") return res.status(404).json({ error: "Accès gratuit indisponible." });
+    store.freePass(req.visitor.id);
+    res.json(bootstrap(req.visitor.id));
+  });
+  app.post("/api/payments/wave-request", (req, res) => {
+    if (config.mode !== "wave-link") return res.status(404).json({ error: "Paiement Wave par lien indisponible." });
+    if (accessInfo(req.visitor.id).active) return res.status(409).json({ error: "Ton accès est déjà actif." });
+    if (store.pendingPayments(req.visitor.id, config.mode).length) {
+      return res.status(409).json({ error: "Un autre paiement est déjà en cours." });
+    }
+    const reference = typeof req.body?.reference === "string" ? req.body.reference.trim().toUpperCase() : "";
+        if (!/^[A-Z0-9_-]{6,64}$/.test(reference)) {
+      return res.status(400).json({ error: "Saisis la référence de transaction indiquée par Wave." });
+    }
+    try {
+      store.addWaveRequest(req.visitor.id, reference);
+      res.json(bootstrap(req.visitor.id));
+    } catch (error) {
+      res.status(409).json({ error: error.message });
+    }
+  });
+  app.post("/api/payments/create", asyncRoute(async (req, res) => {
+    if (config.mode === "free") return res.status(400).json({ error: "Utilise l’accès gratuit." });
+    const provider = req.body?.provider;
+    if (!Object.hasOwn(CHANNELS, provider)) return res.status(400).json({ error: "Choisis Wave ou Orange Money." });
+    if (config.mode === "wave-link" && (!config.orangeEnabled || provider !== "orange")) {
+      return res.status(400).json({ error: "Utilise le lien Wave pour ce paiement." });
+    }
+    if (config.mode === "wave-link" && store.latestWaveRequest(req.visitor.id)?.status === "pending") {
+      return res.status(409).json({ error: "Une demande Wave est déjà en attente." });
+    }
+    const id = req.visitor.id;
+    if (accessInfo(id).active) return res.status(409).json({ error: "Ton accès est déjà actif." });
+    if (creating.has(id)) return res.status(409).json({ error: "Une demande est déjà en cours." });
+    creating.add(id);
+    try {
+      for (const payment of store.pendingPayments(id, config.mode)) {
+        const status = await refreshPayment(store, gateway, payment);
+        if (status === "completed") return res.status(409).json({ error: "Ton accès vient d’être activé. Actualise la page." });
+        if (status === "pending") {
+          return res.status(409).json({ error: "Un paiement est déjà en cours. Reprends-le ou vérifie son état." });
+        }
+      }
+      const invoice = await gateway.create(provider);
+      store.addPayment({ ...invoice, visitorId: id, mode: config.mode, provider });
+      res.json({ url: invoice.url });
+    } finally {
+      creating.delete(id);
+    }
+  }));
+  app.post("/api/payments/refresh", asyncRoute(async (req, res) => {
+    if (paydunyaEnabled) {
+      for (const payment of store.pendingPayments(req.visitor.id, config.mode)) {
+        await refreshPayment(store, gateway, payment);
+      }
+    }
+    res.json(bootstrap(req.visitor.id));
+  }));
+  app.use("/vendor/three", express.static(path.join(__dirname, "node_modules", "three", "build")));
+  app.use(express.static(path.join(__dirname, "public")));
+  app.use((error, _req, res, _next) => {
+    console.error("Demande Cas.Sn interrompue :", error.message);
+    res.status(503).json({ error: "La demande n’a pas abouti. Réessaie dans un instant." });
+  });
+
+  io.use((socket, next) => {
+    const visitor = store.getVisitor(sessionId(socket.handshake.headers.cookie));
+    if (!visitor) return next(new Error("Ouvre d’abord la page Cas.Sn."));
+    socket.data.visitorId = visitor.id;
+    next();
+  });
+  const hasAccess = socket => accessInfo(socket.data.visitorId).active;
+  function leave(socket, notify = true) {
+    waiting.delete(socket.id);
+    const roomId = socket.data.roomId;
+    socket.data.roomId = null;
+    if (!roomId) return;
+    const room = rooms.get(roomId);
+    rooms.delete(roomId);
+    socket.leave(roomId);
+    if (!room) return;
+    const otherId = room.users.find(id => id !== socket.id);
+    const other = io.sockets.sockets.get(otherId);
+    if (other) {
+      socket.data.lastPartnerVisitorId = other.data.visitorId;
+      other.data.lastPartnerVisitorId = socket.data.visitorId;
+      other.data.roomId = null;
+      other.leave(roomId);
+      if (notify) other.emit("partner-left");
+    }
+  }
+  function match(socket, raw) {
+    if (!hasAccess(socket)) return socket.emit("access-required");
+    const prefs = preferences(raw);
+    if (!prefs) return socket.emit("preferences-error");
+    socket.data.prefs = prefs;
+    waiting.delete(socket.id);
+    for (const [otherId, otherPrefs] of waiting) {
+      const other = io.sockets.sockets.get(otherId);
+      if (!other || !other.connected || !hasAccess(other)) {
+        waiting.delete(otherId);
+        continue;
+      }
+      if (other.data.visitorId === socket.data.visitorId || !compatible(prefs, otherPrefs)) continue;
+      if (other.data.visitorId === socket.data.lastPartnerVisitorId ||
+          socket.data.visitorId === other.data.lastPartnerVisitorId) continue;
+      waiting.delete(otherId);
+      const roomId = randomUUID();
+      const topic = sharedTopic(prefs, otherPrefs);
+      rooms.set(roomId, { users: [socket.id, otherId], topic });
+      socket.data.roomId = roomId;
+      other.data.roomId = roomId;
+      socket.join(roomId);
+      other.join(roomId);
+      socket.emit("matched", { topic, partnerGender: otherPrefs.gender });
+      other.emit("matched", { topic, partnerGender: prefs.gender });
+      return;
+    }
+    waiting.set(socket.id, prefs);
+    socket.emit("searching");
+  }
+  function online() { io.emit("online-count", io.engine.clientsCount); }
+  io.on("connection", socket => {
+    online();
+    socket.on("find-partner", raw => {
+      leave(socket);
+      match(socket, raw);
+    });
+    socket.on("next-partner", () => {
+      const prefs = socket.data.prefs;
+      leave(socket);
+      socket.emit("chat-reset");
+      match(socket, prefs);
+    });
+    socket.on("leave-chat", () => { leave(socket); socket.emit("chat-reset"); });
+    socket.on("voice-recording", active => {
+  if (!socket.data.roomId || !hasAccess(socket)) return;
+
+  socket.to(socket.data.roomId).emit(
+    "partner-recording",
+    active === true
+  );
+});
+
+socket.on("send-voice", voice => {
+  if (!socket.data.roomId || !hasAccess(socket)) return;
+  if (!voice || !Buffer.isBuffer(voice.audio)) return;
+  if (typeof voice.mimeType !== "string") return;
+
+  io.to(socket.data.roomId).emit("new-voice", {
+    sender: socket.id,
+    audio: voice.audio,
+    mimeType: voice.mimeType
+  });
+});
+    socket.on("send-message", raw => {
+      if (!hasAccess(socket)) { leave(socket); return socket.emit("access-required"); }
+      const message = typeof raw === "string" ? raw.trim().slice(0, 500) : "";
+      if (!socket.data.roomId || !message) return;
+      io.to(socket.data.roomId).emit("new-message", { sender: socket.id, text: message });
+    });
+    socket.on("report-partner", raw => {
+      const room = rooms.get(socket.data.roomId);
+      const reason = typeof raw === "string" ? raw.trim().slice(0, 120) : "";
+      if (!room || !reason) return;
+      const otherId = room.users.find(id => id !== socket.id);
+      const other = io.sockets.sockets.get(otherId);
+      if (!other) return;
+      store.addReport(socket.data.visitorId, other.data.visitorId, reason);
+      leave(socket);
+
+if (store.isBlocked(other.data.visitorId)) {
+  for (const participant of io.sockets.sockets.values()) {
+    if (participant.data.visitorId !== other.data.visitorId) continue;
+
+    leave(participant);
+    participant.emit("access-required");
+  }
+}
+      socket.emit("report-received");
+      socket.emit("chat-reset");
+    });
+    socket.on("start-quiz", () => {
+      const room = rooms.get(socket.data.roomId);
+      if (!room || !hasAccess(socket)) return;
+      const item = QUESTIONS[Math.floor(Math.random() * QUESTIONS.length)];
+      room.quizAnswer = item.correct;
+      io.to(socket.data.roomId).emit("quiz-question", { q: item.q, a: item.a });
+    });
+    socket.on("quiz-answer", answer => {
+      const room = rooms.get(socket.data.roomId);
+      if (!room || !Number.isInteger(answer) || room.quizAnswer === undefined) return;
+      socket.emit("quiz-result", { correct: answer === room.quizAnswer });
+    });
+    socket.on("disconnect", () => { leave(socket); online(); });
+  });
+  const expiryTimer = setInterval(() => {
+    for (const socket of io.sockets.sockets.values()) {
+      if ((socket.data.roomId || waiting.has(socket.id)) && !hasAccess(socket)) {
+        leave(socket);
+        socket.emit("access-required");
+      }
+    }
+  }, 60000);
+  expiryTimer.unref();
+  function close(callback) {
+    clearInterval(expiryTimer);
+    io.close(() => { store.close(); if (callback) callback(); });
+  }
+  return { app, server, io, store, close };
+}
+
+if (require.main === module) {
+  const config = readConfig();
+  const instance = createCasServer(config);
+  instance.server.listen(config.port, () => {
+    console.log("Cas.Sn est disponible sur http://localhost:" + config.port);
+    console.log("Mode de paiement : " + config.mode);
+  });
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, () => instance.close(() => process.exit(0)));
+  }
+}
+
+module.exports = { createCasServer };

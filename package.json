@@ -1,0 +1,25 @@
+{
+  "name": "cas-sn",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Cas.Sn, discussions anonymes en temps réel au Sénégal",
+  "main": "server.js",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --watch --env-file-if-exists=.env server.js",
+    "test": "node --test",
+    "reports": "node --env-file-if-exists=.env scripts/reports.js",
+    "wave:requests": "node --env-file-if-exists=.env scripts/wave-review.js list",
+    "wave:approve": "node --env-file-if-exists=.env scripts/wave-review.js approve",
+    "wave:reject": "node --env-file-if-exists=.env scripts/wave-review.js reject"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  }
+}

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: cas-sn-essai
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    envVars:
+      - key: PAYMENT_MODE
+        value: free
+      - key: NODE_VERSION
+        value: 26.15.1
