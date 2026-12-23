@@ -94,7 +94,29 @@ function playMessageSound() {
     });
   } catch {}
 }
+function playConnectionBell() {
+  if (!$("messageSound").checked || messageAudioContext?.state !== "running") return;
+  const context = messageAudioContext;
+  try {
+    [880, 1320].forEach((frequency, index) => {
+      const start = context.currentTime + index * 0.11;
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      tone.type = "sine";
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.055, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.38);
+      tone.connect(gain);
+      gain.connect(context.destination);
+      tone.onended = () => { tone.disconnect(); gain.disconnect(); };
+      tone.start(start);
+      tone.stop(start + 0.4);
+    });
+  } catch {}
+}
 document.addEventListener("click", unlockMessageSound, true);
+document.addEventListener("pointerdown", unlockMessageSound, true);
 document.addEventListener("keydown", unlockMessageSound, true);
 $("messageSound").addEventListener("change", event => {
   writeSetting("cas_message_sound", event.target.checked);
@@ -456,7 +478,9 @@ function addVoiceMessage(data, mine) {
   const play = document.createElement("button");
   play.type = "button";
   play.className = "voice-play";
-  play.textContent = "▶";
+  const playIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+  const pauseIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>';
+  play.innerHTML = playIcon;
   play.setAttribute("aria-label", "Lire le vocal");
   const body = document.createElement("div");
   body.className = "voice-player-body";
@@ -485,6 +509,10 @@ function addVoiceMessage(data, mine) {
   speed.textContent = "1×";
   speed.setAttribute("aria-label", "Vitesse de lecture : 1 fois");
   const speeds = [1, 1.5, 2];
+  const avatar = document.createElement("span");
+  avatar.className = "voice-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.innerHTML = '<svg class="voice-avatar-person"><use href="#i-person"/></svg><span class="voice-avatar-mic"><svg><use href="#i-mic"/></svg></span>';
   let speedIndex = 0;
   let finishTimer;
   const audio = document.createElement("audio");
@@ -501,7 +529,7 @@ function addVoiceMessage(data, mine) {
     seek.value = String(Math.round(progress * 1000));
     bars.forEach((bar, index) => bar.classList.toggle("played", index / bars.length < progress));
     time.textContent = formatVoiceTime(audio.paused && audio.currentTime === 0 ? total : audio.currentTime);
-    play.textContent = audio.paused ? "▶" : "Ⅱ";
+    play.innerHTML = audio.paused ? playIcon : pauseIcon;
     play.setAttribute("aria-label", audio.paused ? "Lire le vocal" : "Mettre le vocal en pause");
   }
   play.addEventListener("click", async () => {
@@ -534,7 +562,7 @@ function addVoiceMessage(data, mine) {
     finishTimer = setTimeout(() => bubble.classList.remove("is-finished"), 650);
   });
   body.append(wave, time);
-  player.append(play, body, speed, audio);
+  player.append(play, body, speed, avatar, audio);
   bubble.append(player);
   appendChatItem(bubble, mine);
 
@@ -701,6 +729,7 @@ function connectSocket() {
   });
   socket.on("matched", data => {
     if (previewMode || $("chatView").hidden) return;
+    const newConnection = chatRoomId !== data.roomId;
     resetPartnerActivity();
     setMatched(true);
     chatRoomId = data.roomId;
@@ -710,6 +739,7 @@ function connectSocket() {
     $("chatTopic").textContent = (topics[data.topic] || "Discussion libre") +
       " · " + (data.partnerGender === "femme" ? "Une femme" : "Un homme");
     addSystem("Vous êtes connectés. Dis bonjour !");
+    if (newConnection) playConnectionBell();
     $("messageInput").focus();
   });
   socket.on("new-message", data => {
