@@ -781,6 +781,22 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
 }
 .voice-bubble { width: min(310px, 82%); padding: 8px 10px; }
 .voice-player { display: flex; align-items: center; gap: 9px; }
+.voice-audio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.voice-play.is-loading { opacity: .65; }
+.voice-audio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.voice-play.is-loading { opacity: .65; }
 .voice-play {
   width: 37px;
   height: 37px;

@@ -468,9 +468,15 @@ function addVoiceMessage(data, mine) {
   avatar.innerHTML = '<svg class="voice-avatar-person"><use href="#i-person"/></svg><span class="voice-avatar-mic"><svg><use href="#i-mic"/></svg></span>';
   let speedIndex = 0;
   let finishTimer;
+  let playPending = false;
   const audio = document.createElement("audio");
-  audio.preload = "metadata";
-  audio.hidden = true;
+  audio.preload = "auto";
+  audio.className = "voice-audio";
+  audio.setAttribute("playsinline", "");
+  audio.setAttribute("webkit-playsinline", "");
+  audio.setAttribute("aria-hidden", "true");
+  audio.tabIndex = -1;
+  audio.volume = 1;
   const blob = new Blob([data.audio], { type: data.mimeType || "audio/webm" });
   audio.src = URL.createObjectURL(blob);
   let decodedDuration = 0;
@@ -485,14 +491,32 @@ function addVoiceMessage(data, mine) {
     play.innerHTML = audio.paused ? playIcon : pauseIcon;
     play.setAttribute("aria-label", audio.paused ? "Lire le vocal" : "Mettre le vocal en pause");
   }
-  play.addEventListener("click", async () => {
+  play.addEventListener("click", () => {
+    if (playPending) return;
     if (!audio.paused) return audio.pause();
     clearTimeout(finishTimer);
     bubble.classList.remove("is-finished");
     document.querySelectorAll(".voice-player audio").forEach(other => {
       if (other !== audio) other.pause();
     });
-    try { await audio.play(); } catch { toast("Impossible de lire ce vocal."); }
+    // Appeler play directement pendant le geste, même si le fichier charge encore.
+    playPending = true;
+    play.classList.add("is-loading");
+    play.setAttribute("aria-label", "Chargement du vocal");
+    let playback;
+    try {
+      if (audio.error) audio.load();
+      playback = audio.play();
+    } catch (error) {
+      playback = Promise.reject(error);
+    }
+    Promise.resolve(playback).catch(() => {
+      toast("Impossible de lire ce vocal. Réessaie.");
+    }).finally(() => {
+      playPending = false;
+      play.classList.remove("is-loading");
+      refresh();
+    });
   });
   speed.addEventListener("click", () => {
     speedIndex = (speedIndex + 1) % speeds.length;
@@ -518,6 +542,7 @@ function addVoiceMessage(data, mine) {
   player.append(play, body, speed, avatar, audio);
   bubble.append(player);
   appendChatItem(bubble, mine);
+  audio.load();
 
   // The duration and waveform also work for recordings without duration metadata.
   (async () => {
