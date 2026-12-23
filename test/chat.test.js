@@ -41,10 +41,11 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     const matchA = event(a, "matched"), matchB = event(b, "matched");
     a.emit("find-partner", { gender: "homme", target: "femme", topics: ["business"] });
     b.emit("find-partner", { gender: "femme", target: "homme", topics: ["tout"] });
-    assert.equal((await matchA).topic, "business");
+    const firstMatch = await matchA;
+    assert.equal(firstMatch.topic, "business");
     assert.equal((await matchB).partnerGender, "homme");
     const receivedA = event(a, "new-message"), receivedB = event(b, "new-message");
-    a.emit("send-message", "Bonjour !");
+    a.emit("send-message", { roomId: firstMatch.roomId, text: "Bonjour !" });
     assert.equal((await receivedA).sender, a.id);
     assert.equal((await receivedB).text, "Bonjour !");
     const typing = event(b, "partner-typing");
@@ -54,10 +55,10 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     a.emit("voice-recording", true);
     assert.equal(await recording, true);
     const voice = event(b, "new-voice");
-    a.emit("send-voice", { audio: Buffer.from([1, 2, 3]), mimeType: "audio/webm" });
+    a.emit("send-voice", { roomId: firstMatch.roomId, audio: Buffer.from([1, 2, 3]), mimeType: "audio/webm" });
     assert.deepEqual((await voice).audio, Buffer.from([1, 2, 3]));
     const voiceReply = payload => new Promise((resolve, reject) => {
-      a.timeout(3000).emit("send-voice", payload, (error, result) => {
+      a.timeout(3000).emit("send-voice", { ...payload, roomId: firstMatch.roomId }, (error, result) => {
         if (error) reject(error);
         else resolve(result);
       });
@@ -66,7 +67,7 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     assert.equal((await voiceReply({ audio: Buffer.alloc(900001), mimeType: "audio/webm" })).ok, false);
     assert.equal((await voiceReply({ audio: Buffer.from([1]), mimeType: "audio/webm;codecs=opus" })).ok, true);
     const confirmation = await new Promise((resolve, reject) => {
-      a.timeout(3000).emit("send-message", "Encore !", (error, result) => {
+      a.timeout(3000).emit("send-message", { roomId: firstMatch.roomId, text: "Encore !" }, (error, result) => {
         if (error) reject(error);
         else resolve(result);
       });
@@ -78,10 +79,24 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     await waitingC;
     const nextA = event(a, "matched"), nextC = event(c, "matched");
     const searchingB = event(b, "searching");
-    a.emit("next-partner");
-    await nextA;
+    a.emit("next-partner", firstMatch.roomId);
+    const secondMatch = await nextA;
+    assert.notEqual(secondMatch.roomId, firstMatch.roomId);
     await nextC;
     await searchingB;
+    const stale = await new Promise((resolve, reject) => {
+      a.timeout(3000).emit("send-message", { roomId: firstMatch.roomId, text: "Ancien message" }, (error, result) => error ? reject(error) : resolve(result));
+    });
+    assert.equal(stale.ok, false);
+    a.emit("next-partner", firstMatch.roomId);
+    const searchingA = event(a, "searching");
+    c.disconnect();
+    await searchingA;
+    const d = await visitor();
+    const rematchA = event(a, "matched"), rematchD = event(d, "matched");
+    d.emit("find-partner", { gender: "femme", target: "homme", topics: ["business"] });
+    await rematchA;
+    await rematchD;
   } finally {
     sockets.forEach(socket => socket.disconnect());
     await new Promise(resolve => instance.close(resolve));
