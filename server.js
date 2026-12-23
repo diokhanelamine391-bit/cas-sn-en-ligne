@@ -1,7 +1,7 @@
 const express = require("express");
 const http = require("node:http");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHash } = require("node:crypto");
 const { Server } = require("socket.io");
 const { readConfig, PRICE, DURATION_MS } = require("./lib/config");
 const { openStore } = require("./lib/store");
@@ -96,7 +96,7 @@ function createCasServer(config, options = {}) {
       access: accessInfo(id),
       recoveryCode: store.getVisitor(id).recovery_code,
       waveUrl: config.mode === "wave-link" ? config.waveUrl : null,
-      orangeEnabled: config.mode !== "wave-link" || Boolean(config.orangeEnabled),
+      orangeEnabled: !sasEnabled && config.mode !== "free" && (config.mode !== "wave-link" || Boolean(config.orangeEnabled)),
       waveRequest: config.mode === "wave-link" ? store.latestWaveRequest(id) || null : null,
       pending: pending[0] ? { provider: pending[0].provider, url: pending[0].checkout_url } : null
     };
@@ -189,14 +189,21 @@ function createCasServer(config, options = {}) {
         const raw = String(req.body?.phone || "").replace(/[\s()-]/g, "");
         const phone = /^\d{9}$/.test(raw) ? "+221" + raw : raw;
         if (provider !== "wave" || !/^\+221\d{9}$/.test(phone)) return res.status(400).json({ error: "Saisis un numéro sénégalais valide." });
+        const firstName = String(req.body?.firstName || "").trim();
+        const lastName = String(req.body?.lastName || "").trim();
+        const email = String(req.body?.email || "").trim();
+        if (![firstName, lastName].every(v => v.length > 0 && v.length <= 80 && !/[\x00-\x1f]/.test(v)) || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return res.status(400).json({ error: "Renseigne ton prénom, ton nom et une adresse e-mail valide." });
+        }
+        const fingerprint = createHash("sha256").update(JSON.stringify([phone, firstName, lastName, email])).digest("hex");
         const now = Date.now();
         for (const [key, item] of sasIntents) if (now - item.time > 900000) sasIntents.delete(key);
         let intent = sasIntents.get(id);
-        if (!intent || intent.phone !== phone) {
-          intent = { phone, intent: randomUUID(), time: now };
+        if (!intent || intent.fingerprint !== fingerprint) {
+          intent = { fingerprint, intent: randomUUID(), time: now };
           sasIntents.set(id, intent);
         }
-        details = intent;
+        details = { phone, firstName, lastName, email, intent: intent.intent };
       }
       const invoice = await gateway.create(provider, details);
       store.addPayment({ ...invoice, visitorId: id, mode: config.mode, provider });
