@@ -8,6 +8,7 @@ const { openStore } = require("./lib/store");
 const { preferences, compatible, sharedTopic } = require("./lib/matching");
 const { createLimiter, allowedOrigin, securityHeaders } = require("./lib/security");
 const { makePayDunya, refreshPayment, CHANNELS } = require("./lib/payments");
+const { makeSasPay } = require("./lib/saspay");
 
 const QUESTIONS = [
   { q: "Quelle est la capitale du Sénégal ?", a: ["Thiès", "Dakar", "Saint-Louis"], correct: 1 },
@@ -23,7 +24,8 @@ function sessionId(cookie = "") {
 
 function createCasServer(config, options = {}) {
   const store = options.store || openStore(config.dataDir);
-  const gateway = options.gateway || makePayDunya({ ...config, mode: config.mode === "wave-link" ? "live" : config.mode });
+  const sasEnabled = ["saspay-test", "saspay-live"].includes(config.mode);
+  const gateway = options.gateway || (sasEnabled ? makeSasPay(config) : makePayDunya({ ...config, mode: config.mode === "wave-link" ? "live" : config.mode }));
   const paydunyaEnabled = ["sandbox", "live"].includes(config.mode) || Boolean(config.orangeEnabled);
   const app = express();
   const server = http.createServer(app);
@@ -47,6 +49,7 @@ function createCasServer(config, options = {}) {
   const waiting = new Map();
   const rooms = new Map();
   const creating = new Set();
+  const sasIntents = new Map();
 
   app.disable("x-powered-by");
   app.use(securityHeaders(config.publicUrl));
@@ -87,7 +90,7 @@ function createCasServer(config, options = {}) {
   };
 }
   function bootstrap(id) {
-    const pending = !paydunyaEnabled || accessInfo(id).active ? [] : store.pendingPayments(id, config.mode);
+    const pending = !(paydunyaEnabled || sasEnabled) || accessInfo(id).active ? [] : store.pendingPayments(id, config.mode);
     return {
       mode: config.mode, price: PRICE, durationHours: DURATION_MS / 3600000,
       access: accessInfo(id),
@@ -181,15 +184,30 @@ function createCasServer(config, options = {}) {
           return res.status(409).json({ error: "Un paiement est déjà en cours. Reprends-le ou vérifie son état." });
         }
       }
-      const invoice = await gateway.create(provider);
+      let details;
+      if (sasEnabled) {
+        const raw = String(req.body?.phone || "").replace(/[\s()-]/g, "");
+        const phone = /^\d{9}$/.test(raw) ? "+221" + raw : raw;
+        if (provider !== "wave" || !/^\+221\d{9}$/.test(phone)) return res.status(400).json({ error: "Saisis un numéro sénégalais valide." });
+        const now = Date.now();
+        for (const [key, item] of sasIntents) if (now - item.time > 900000) sasIntents.delete(key);
+        let intent = sasIntents.get(id);
+        if (!intent || intent.phone !== phone) {
+          intent = { phone, intent: randomUUID(), time: now };
+          sasIntents.set(id, intent);
+        }
+        details = intent;
+      }
+      const invoice = await gateway.create(provider, details);
       store.addPayment({ ...invoice, visitorId: id, mode: config.mode, provider });
+      if (sasEnabled) sasIntents.delete(id);
       res.json({ url: invoice.url });
     } finally {
       creating.delete(id);
     }
   }));
   app.post("/api/payments/refresh", asyncRoute(async (req, res) => {
-    if (paydunyaEnabled) {
+    if (paydunyaEnabled || sasEnabled) {
       for (const payment of store.pendingPayments(req.visitor.id, config.mode)) {
         await refreshPayment(store, gateway, payment);
       }
