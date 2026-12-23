@@ -79,9 +79,9 @@ function createCasServer(config, options = {}) {
       maxAge: 365 * 24 * 60 * 60 * 1000, path: "/"
     });
   }
-  function accessInfo(id) {
-  const until = store.getUntil(id, config.mode);
-  const blocked = store.isBlocked(id);
+  async function accessInfo(id) {
+  const until = await store.getUntil(id, config.mode);
+  const blocked = await store.isBlocked(id);
 
   return {
     active: !blocked && until > Date.now(),
@@ -89,15 +89,15 @@ function createCasServer(config, options = {}) {
     blocked
   };
 }
-  function bootstrap(id) {
-    const pending = !(paydunyaEnabled || sasEnabled) || accessInfo(id).active ? [] : store.pendingPayments(id, config.mode);
+  async function bootstrap(id) {
+    const pending = !(paydunyaEnabled || sasEnabled) || (await accessInfo(id)).active ? [] : await store.pendingPayments(id, config.mode);
     return {
       mode: config.mode, price: PRICE, durationHours: DURATION_MS / 3600000,
-      access: accessInfo(id),
-      recoveryCode: store.getVisitor(id).recovery_code,
+      access: await accessInfo(id),
+      recoveryCode: (await store.getVisitor(id)).recovery_code,
       waveUrl: config.mode === "wave-link" ? config.waveUrl : null,
       orangeEnabled: !sasEnabled && config.mode !== "free" && (config.mode !== "wave-link" || Boolean(config.orangeEnabled)),
-      waveRequest: config.mode === "wave-link" ? store.latestWaveRequest(id) || null : null,
+      waveRequest: config.mode === "wave-link" ? await store.latestWaveRequest(id) || null : null,
       pending: pending[0] ? { provider: pending[0].provider, url: pending[0].checkout_url } : null
     };
   }
@@ -109,46 +109,46 @@ function createCasServer(config, options = {}) {
       try { data = JSON.parse(data); } catch { return res.sendStatus(400); }
     }
     const token = data?.invoice?.token || data?.token;
-    const payment = typeof token === "string" ? store.getPayment(token) : null;
+    const payment = typeof token === "string" ? await store.getPayment(token) : null;
     if (payment && payment.mode === config.mode && paydunyaEnabled) {
       await refreshPayment(store, gateway, payment);
     }
     res.sendStatus(200);
   }));
 
-  app.use("/api", (req, res, next) => {
-    let visitor = store.getVisitor(sessionId(req.headers.cookie));
+  app.use("/api", asyncRoute(async (req, res, next) => {
+    let visitor = await store.getVisitor(sessionId(req.headers.cookie));
     if (!visitor) {
       if (!limiter.take("new-visitor:" + clientAddress(req), 60, 600000)) {
         return res.status(429).json({ error: "Trop de nouvelles sessions. Réessaie plus tard." });
       }
-      visitor = store.createVisitor();
+      visitor = await store.createVisitor();
       setSession(res, visitor.id);
     }
     req.visitor = visitor;
     next();
-  });
-  app.get("/api/bootstrap", (req, res) => res.json(bootstrap(req.visitor.id)));
+  }));
+  app.get("/api/bootstrap", asyncRoute(async (req, res) => res.json(await bootstrap(req.visitor.id))));
   app.get("/api/status", (_req, res) => res.json({ online: io.sockets.sockets.size }));
-  app.post("/api/access/restore", (req, res) => {
+  app.post("/api/access/restore", asyncRoute(async (req, res) => {
     const code = typeof req.body?.code === "string" ? req.body.code.replace(/[\s-]/g, "").toUpperCase() : "";
-    const visitor = code ? store.findRecovery(code) : null;
-    const pending = visitor && config.mode === "wave-link" && store.latestWaveRequest(visitor.id)?.status === "pending";
-    if (!visitor || (store.getUntil(visitor.id, config.mode) <= Date.now() && !pending)) {
+    const visitor = code ? await store.findRecovery(code) : null;
+    const pending = visitor && config.mode === "wave-link" && (await store.latestWaveRequest(visitor.id))?.status === "pending";
+    if (!visitor || (await store.getUntil(visitor.id, config.mode) <= Date.now() && !pending)) {
       return res.status(404).json({ error: "Code introuvable ou accès expiré." });
     }
     setSession(res, visitor.id);
-    res.json(bootstrap(visitor.id));
-  });
-  app.post("/api/payments/free", (req, res) => {
+    res.json(await bootstrap(visitor.id));
+  }));
+  app.post("/api/payments/free", asyncRoute(async (req, res) => {
     if (config.mode !== "free") return res.status(404).json({ error: "Accès gratuit indisponible." });
-    store.freePass(req.visitor.id);
-    res.json(bootstrap(req.visitor.id));
-  });
-  app.post("/api/payments/wave-request", (req, res) => {
+    await store.freePass(req.visitor.id);
+    res.json(await bootstrap(req.visitor.id));
+  }));
+  app.post("/api/payments/wave-request", asyncRoute(async (req, res) => {
     if (config.mode !== "wave-link") return res.status(404).json({ error: "Paiement Wave par lien indisponible." });
-    if (accessInfo(req.visitor.id).active) return res.status(409).json({ error: "Ton accès est déjà actif." });
-    if (store.pendingPayments(req.visitor.id, config.mode).length) {
+    if ((await accessInfo(req.visitor.id)).active) return res.status(409).json({ error: "Ton accès est déjà actif." });
+    if ((await store.pendingPayments(req.visitor.id, config.mode)).length) {
       return res.status(409).json({ error: "Un autre paiement est déjà en cours." });
     }
     const reference = typeof req.body?.reference === "string" ? req.body.reference.trim().toUpperCase() : "";
@@ -156,12 +156,12 @@ function createCasServer(config, options = {}) {
       return res.status(400).json({ error: "Saisis la référence de transaction indiquée par Wave." });
     }
     try {
-      store.addWaveRequest(req.visitor.id, reference);
-      res.json(bootstrap(req.visitor.id));
+      await store.addWaveRequest(req.visitor.id, reference);
+      res.json(await bootstrap(req.visitor.id));
     } catch (error) {
       res.status(409).json({ error: error.message });
     }
-  });
+  }));
   app.post("/api/payments/create", asyncRoute(async (req, res) => {
     if (config.mode === "free") return res.status(400).json({ error: "Utilise l’accès gratuit." });
     const provider = req.body?.provider;
@@ -169,15 +169,15 @@ function createCasServer(config, options = {}) {
     if (config.mode === "wave-link" && (!config.orangeEnabled || provider !== "orange")) {
       return res.status(400).json({ error: "Utilise le lien Wave pour ce paiement." });
     }
-    if (config.mode === "wave-link" && store.latestWaveRequest(req.visitor.id)?.status === "pending") {
+    if (config.mode === "wave-link" && (await store.latestWaveRequest(req.visitor.id))?.status === "pending") {
       return res.status(409).json({ error: "Une demande Wave est déjà en attente." });
     }
     const id = req.visitor.id;
-    if (accessInfo(id).active) return res.status(409).json({ error: "Ton accès est déjà actif." });
+    if ((await accessInfo(id)).active) return res.status(409).json({ error: "Ton accès est déjà actif." });
     if (creating.has(id)) return res.status(409).json({ error: "Une demande est déjà en cours." });
     creating.add(id);
     try {
-      for (const payment of store.pendingPayments(id, config.mode)) {
+      for (const payment of await store.pendingPayments(id, config.mode)) {
         const status = await refreshPayment(store, gateway, payment);
         if (status === "completed") return res.status(409).json({ error: "Ton accès vient d’être activé. Actualise la page." });
         if (status === "pending") {
@@ -206,7 +206,7 @@ function createCasServer(config, options = {}) {
         details = { phone, firstName, lastName, email, intent: intent.intent };
       }
       const invoice = await gateway.create(provider, details);
-      store.addPayment({ ...invoice, visitorId: id, mode: config.mode, provider });
+      await store.addPayment({ ...invoice, visitorId: id, mode: config.mode, provider });
       if (sasEnabled) sasIntents.delete(id);
       res.json({ url: invoice.url });
     } finally {
@@ -215,11 +215,11 @@ function createCasServer(config, options = {}) {
   }));
   app.post("/api/payments/refresh", asyncRoute(async (req, res) => {
     if (paydunyaEnabled || sasEnabled) {
-      for (const payment of store.pendingPayments(req.visitor.id, config.mode)) {
+      for (const payment of await store.pendingPayments(req.visitor.id, config.mode)) {
         await refreshPayment(store, gateway, payment);
       }
     }
-    res.json(bootstrap(req.visitor.id));
+    res.json(await bootstrap(req.visitor.id));
   }));
   app.use("/vendor/three", express.static(path.join(__dirname, "node_modules", "three", "build")));
   app.use(express.static(path.join(__dirname, "public")));
@@ -231,13 +231,14 @@ function createCasServer(config, options = {}) {
     res.status(503).json({ error: error.publicMessage || "La demande n’a pas abouti. Réessaie dans un instant." });
   });
 
-  io.use((socket, next) => {
-    const visitor = store.getVisitor(sessionId(socket.handshake.headers.cookie));
+  io.use((socket, next) => { (async () => {
+    const visitor = await store.getVisitor(sessionId(socket.handshake.headers.cookie));
     if (!visitor) return next(new Error("Ouvre d’abord la page Cas.Sn."));
     socket.data.visitorId = visitor.id;
+    socket.data.access = await accessInfo(visitor.id);
     next();
-  });
-  const hasAccess = socket => accessInfo(socket.data.visitorId).active;
+  })().catch(() => next(new Error("Connexion indisponible."))); });
+  const hasAccess = socket => Boolean(socket.data.access && !socket.data.access.blocked && socket.data.access.validUntil > Date.now());
   function leave(socket, notify = true) {
     waiting.delete(socket.id);
     const roomId = socket.data.roomId;
@@ -309,10 +310,14 @@ function createCasServer(config, options = {}) {
       limits.set(kind, bucket);
       return ok;
     }
-    socket.on("find-partner", raw => {
+    socket.on("find-partner", async raw => {
       if (!allowed("search", 5, 2)) return;
-      leave(socket);
-      match(socket, raw);
+      try {
+        socket.data.access = await accessInfo(socket.data.visitorId);
+        if (!socket.connected) return;
+        leave(socket);
+        match(socket, raw);
+      } catch { socket.emit("access-required"); }
     });
     socket.on("next-partner", roomId => {
       if (!roomId || roomId !== socket.data.roomId || !allowed("search", 5, 2)) return;
@@ -367,27 +372,29 @@ socket.on("send-voice", (voice, acknowledge) => {
       io.to(socket.data.roomId).emit("new-message", { sender: socket.id, text: message });
       if (typeof acknowledge === "function") acknowledge({ ok: true });
     });
-    socket.on("report-partner", raw => {
+    socket.on("report-partner", async raw => { try {
       const room = rooms.get(socket.data.roomId);
       const reason = typeof raw === "string" ? raw.trim().slice(0, 120) : "";
       if (!room || !reason) return;
       const otherId = room.users.find(id => id !== socket.id);
       const other = io.sockets.sockets.get(otherId);
       if (!other) return;
-      store.addReport(socket.data.visitorId, other.data.visitorId, reason);
-      leave(socket, !store.isBlocked(other.data.visitorId));
+      await store.addReport(socket.data.visitorId, other.data.visitorId, reason);
+      const blocked = await store.isBlocked(other.data.visitorId);
+      leave(socket, !blocked);
 
-if (store.isBlocked(other.data.visitorId)) {
+if (blocked) {
   for (const participant of io.sockets.sockets.values()) {
     if (participant.data.visitorId !== other.data.visitorId) continue;
 
+    participant.data.access = { blocked: true };
     leave(participant);
     participant.emit("access-required");
   }
 }
       socket.emit("report-received");
       socket.emit("chat-reset");
-    });
+    } catch { socket.emit("report-error"); } });
     socket.on("start-quiz", () => {
       const room = rooms.get(socket.data.roomId);
       if (!room || !hasAccess(socket) || !allowed("quiz", 2, .2)) return;
@@ -414,14 +421,16 @@ if (store.isBlocked(other.data.visitorId)) {
   function close(callback) {
     clearInterval(expiryTimer);
     limiter.close();
-    io.close(() => { store.close(); if (callback) callback(); });
+    io.close(() => { Promise.resolve(store.close()).then(() => { if (callback) callback(); }).catch(() => { if (callback) callback(); }); });
   }
   return { app, server, io, store, close };
 }
 
 if (require.main === module) {
   const config = readConfig();
-  const instance = createCasServer(config);
+  (async () => {
+  const store = await require("./lib/open-store").openConfiguredStore(config);
+  const instance = createCasServer(config, { store });
   instance.server.listen(config.port, () => {
     console.log("Cas.Sn est disponible sur http://localhost:" + config.port);
     console.log("Mode de paiement : " + config.mode);
@@ -429,6 +438,7 @@ if (require.main === module) {
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.once(signal, () => instance.close(() => process.exit(0)));
   }
+  })().catch(error => { console.error("Démarrage Cas.Sn impossible :", error.code || "configuration de la base"); process.exitCode = 1; });
 }
 
 module.exports = { createCasServer };
