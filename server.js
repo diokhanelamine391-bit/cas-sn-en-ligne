@@ -98,7 +98,8 @@ function createCasServer(config, options = {}) {
       waveUrl: config.mode === "wave-link" ? config.waveUrl : null,
       orangeEnabled: !sasEnabled && config.mode !== "free" && (config.mode !== "wave-link" || Boolean(config.orangeEnabled)),
       waveRequest: config.mode === "wave-link" ? await store.latestWaveRequest(id) || null : null,
-      pending: pending[0] ? { provider: pending[0].provider, url: pending[0].checkout_url } : null
+      pending: pending[0] ? { provider: pending[0].provider, url: pending[0].checkout_url,
+        legacy: sasEnabled && !pending[0].token.startsWith("checkout:") && !pending[0].checkout_url } : null
     };
   }
   const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -181,6 +182,10 @@ function createCasServer(config, options = {}) {
         const status = await refreshPayment(store, gateway, payment);
         if (status === "completed") return res.status(409).json({ error: "Ton accès vient d’être activé. Actualise la page." });
         if (status === "pending") {
+          if (sasEnabled && req.body?.resumeHosted === true) {
+            if (payment.token.startsWith("checkout:") && payment.checkout_url) return res.json({ url: payment.checkout_url });
+            if (!payment.checkout_url && !payment.token.startsWith("checkout:")) continue;
+          }
           return res.status(409).json({ error: "Un paiement est déjà en cours. Reprends-le ou vérifie son état." });
         }
       }
@@ -216,7 +221,7 @@ function createCasServer(config, options = {}) {
   app.post("/api/payments/refresh", asyncRoute(async (req, res) => {
     if (paydunyaEnabled || sasEnabled) {
       for (const payment of await store.pendingPayments(req.visitor.id, config.mode)) {
-        await refreshPayment(store, gateway, payment);
+        if (await refreshPayment(store, gateway, payment) === "completed") break;
       }
     }
     res.json(await bootstrap(req.visitor.id));
