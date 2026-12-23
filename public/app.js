@@ -8,6 +8,7 @@ const topics = {
   tout: "Discussion libre"
 };
 let state = null;
+let resumingLegacy = false;
 let socket = null;
 let currentPrefs = null;
 let matched = false;
@@ -148,7 +149,9 @@ function updateState(data) {
   $("refreshAccess").hidden = !wavePending;
   $("recoveryCode").textContent = state.recoveryCode.match(/.{1,4}/g).join("-");
   $("pendingBox").hidden = !state.pending;
-  $("paymentForm").hidden = Boolean(state.pending);
+  if (!state.pending?.legacy) resumingLegacy = false;
+  $("paymentForm").hidden = Boolean(state.pending) && !resumingLegacy;
+  $("resumeLegacyPayment").hidden = !state.pending?.legacy || resumingLegacy;
   if (state.pending) {
     $("resumePayment").hidden = !state.pending.url;
     if (state.pending.url) $("resumePayment").href = state.pending.url;
@@ -169,8 +172,8 @@ function updatePaymentChoice() {
   if (!state) return;
   const provider = new FormData($("paymentForm")).get("provider");
   const sas = ["saspay-test", "saspay-live"].includes(state.mode);
-  $("sasPhonePanel").hidden = !sas || Boolean(state.pending);
-  for (const id of ["sasPhone", "sasFirstName", "sasLastName", "sasEmail"]) $(id).required = sas && !state.pending;
+  $("sasPhonePanel").hidden = !sas || (Boolean(state.pending) && !resumingLegacy);
+  for (const id of ["sasPhone", "sasFirstName", "sasLastName", "sasEmail"]) $(id).required = sas && (!state.pending || resumingLegacy);
   const manual = state.mode === "wave-link" && provider === "wave" && !state.pending;
   $("payBtn").hidden = manual;
   $("waveManualPanel").hidden = !manual;
@@ -832,7 +835,7 @@ $("paymentForm").addEventListener("submit", async event => {
       if (validPreferences(currentPrefs)) startChat(currentPrefs);
       else toast("Accès actif. Choisis tes préférences pour discuter.");
     } else {
-      const result = await api("/api/payments/create", { provider, phone: $("sasPhone").value, firstName: $("sasFirstName").value, lastName: $("sasLastName").value, email: $("sasEmail").value });
+      const result = await api("/api/payments/create", { provider, resumeHosted: resumingLegacy, phone: $("sasPhone").value, firstName: $("sasFirstName").value, lastName: $("sasLastName").value, email: $("sasEmail").value });
       if (result.url) window.location.assign(result.url);
       else {
         updateState(await api("/api/bootstrap"));
@@ -873,6 +876,14 @@ async function refreshWaveStatus() {
 }
 $("refreshWave").addEventListener("click", refreshWaveStatus);
 $("refreshAccess").addEventListener("click", refreshWaveStatus);
+$("resumeLegacyPayment").addEventListener("click", () => {
+  if (!state?.pending?.legacy) return;
+  if (!window.confirm("Vérifie d’abord dans Wave que tu n’as pas été débité. Si tu as déjà payé, clique sur Vérifier l’état. Continuer vers une nouvelle page ?")) return;
+  resumingLegacy = true;
+  $("paymentForm").hidden = false;
+  $("resumeLegacyPayment").hidden = true;
+  updatePaymentChoice();
+});
 $("refreshPayment").addEventListener("click", async () => {
   setError("paymentError");
   $("refreshPayment").disabled = true;
