@@ -225,9 +225,15 @@
         <label id="orangeChoice"><input type="radio" name="provider" value="orange"><span class="provider-mark orange-mark">OM</span><b>Orange Money</b></label>
       </div>
       <div id="sasPhonePanel" class="restore-form" hidden>
+        <label for="sasFirstName">Prénom</label>
+        <input id="sasFirstName" autocomplete="given-name" maxlength="80">
+        <label for="sasLastName">Nom</label>
+        <input id="sasLastName" autocomplete="family-name" maxlength="80">
+        <label for="sasEmail">Adresse e-mail</label>
+        <input id="sasEmail" type="email" autocomplete="email" maxlength="254">
         <label for="sasPhone">Numéro Wave Sénégal</label>
         <input id="sasPhone" type="tel" autocomplete="tel" placeholder="+221 77 000 00 00" maxlength="20">
-        <p class="wave-instructions">Ton numéro est transmis à SasPay pour le paiement.</p>
+        <p class="wave-instructions">Ces informations sont transmises à SasPay pour le paiement. Elles ne sont pas affichées dans la discussion.</p>
       </div>
       <button class="primary-button" id="payBtn" type="submit"><span>Continuer vers le paiement</span><svg class="icon"><use href="#i-arrow"/></svg></button>
     </form>

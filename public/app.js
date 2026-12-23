@@ -170,7 +170,7 @@ function updatePaymentChoice() {
   const provider = new FormData($("paymentForm")).get("provider");
   const sas = ["saspay-test", "saspay-live"].includes(state.mode);
   $("sasPhonePanel").hidden = !sas || Boolean(state.pending);
-  $("sasPhone").required = sas && !state.pending;
+  for (const id of ["sasPhone", "sasFirstName", "sasLastName", "sasEmail"]) $(id).required = sas && !state.pending;
   const manual = state.mode === "wave-link" && provider === "wave" && !state.pending;
   $("payBtn").hidden = manual;
   $("waveManualPanel").hidden = !manual;
@@ -832,7 +832,7 @@ $("paymentForm").addEventListener("submit", async event => {
       if (validPreferences(currentPrefs)) startChat(currentPrefs);
       else toast("Accès actif. Choisis tes préférences pour discuter.");
     } else {
-      const result = await api("/api/payments/create", { provider, phone: $("sasPhone").value });
+      const result = await api("/api/payments/create", { provider, phone: $("sasPhone").value, firstName: $("sasFirstName").value, lastName: $("sasLastName").value, email: $("sasEmail").value });
       if (result.url) window.location.assign(result.url);
       else {
         updateState(await api("/api/bootstrap"));
