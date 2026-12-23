@@ -18,6 +18,10 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
   const instance = createCasServer({ mode: "free", publicUrl: "http://localhost", dataDir: directory, keys: {} });
   await new Promise(resolve => instance.server.listen(0, "127.0.0.1", resolve));
   const address = "http://127.0.0.1:" + instance.server.address().port;
+  const refused = await fetch(address + "/api/bootstrap", { headers: { Origin: "https://evil.example" } });
+  assert.equal(refused.status, 403);
+  const refusedSocket = await fetch(address + "/socket.io/?EIO=4&transport=polling", { headers: { Origin: "https://evil.example" } });
+  assert.equal(refusedSocket.status, 403);
   const sockets = [];
   async function visitor() {
     const initial = await fetch(address + "/api/bootstrap");
@@ -52,6 +56,15 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     const voice = event(b, "new-voice");
     a.emit("send-voice", { audio: Buffer.from([1, 2, 3]), mimeType: "audio/webm" });
     assert.deepEqual((await voice).audio, Buffer.from([1, 2, 3]));
+    const voiceReply = payload => new Promise((resolve, reject) => {
+      a.timeout(3000).emit("send-voice", payload, (error, result) => {
+        if (error) reject(error);
+        else resolve(result);
+      });
+    });
+    assert.equal((await voiceReply({ audio: Buffer.from([1]), mimeType: "text/html" })).ok, false);
+    assert.equal((await voiceReply({ audio: Buffer.alloc(900001), mimeType: "audio/webm" })).ok, false);
+    assert.equal((await voiceReply({ audio: Buffer.from([1]), mimeType: "audio/webm;codecs=opus" })).ok, true);
     const confirmation = await new Promise((resolve, reject) => {
       a.timeout(3000).emit("send-message", "Encore !", (error, result) => {
         if (error) reject(error);

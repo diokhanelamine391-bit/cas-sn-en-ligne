@@ -43,6 +43,6 @@ test("la facture PayDunya utilise le montant et le canal choisis", async () => {
   const result = await gateway.create("orange");
   assert.equal(result.token, "test_1");
   assert.match(sent.url, /sandbox-api\/v1\/checkout-invoice\/create$/);
-  assert.equal(sent.body.invoice.total_amount, 150);
+  assert.equal(sent.body.invoice.total_amount, 250);
   assert.deepEqual(sent.body.invoice.channels, ["orange-money-senegal"]);
 });

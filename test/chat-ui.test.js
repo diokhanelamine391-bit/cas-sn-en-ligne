@@ -40,6 +40,7 @@ test("un seul vocal est affiché après plusieurs entrées en discussion", () =>
     savePreferences() {},
     searching() {},
     setPartnerActivity() {},
+    playMessageSound() {},
     addVoiceMessage: (data, mine) => voices.push({ data, mine }),
     navigator: { vibrate() {} },
     canVibrate: false
