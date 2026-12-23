@@ -290,8 +290,18 @@ function createCasServer(config, options = {}) {
     waiting.set(socket.id, prefs);
     socket.emit("searching");
   }
-  function online() { io.emit("online-count", io.sockets.sockets.size); }
+  // Regrouper les changements de présence lors des arrivées et départs en rafale.
+  let onlineTimer = null, closing = false;
+  function online() {
+    if (closing || onlineTimer) return;
+    onlineTimer = setTimeout(() => {
+      onlineTimer = null;
+      io.emit("online-count", io.sockets.sockets.size);
+    }, 1000);
+    onlineTimer.unref();
+  }
   io.on("connection", socket => {
+    socket.emit("online-count", io.sockets.sockets.size);
     online();
     // Limite globale par connexion, y compris les indicateurs de saisie.
     socket.use((_packet, next) => {
@@ -410,6 +420,8 @@ if (blocked) {
   }, 60000);
   expiryTimer.unref();
   function close(callback) {
+    closing = true;
+    clearTimeout(onlineTimer);
     clearInterval(expiryTimer);
     limiter.close();
     io.close(() => { Promise.resolve(store.close()).then(() => { if (callback) callback(); }).catch(() => { if (callback) callback(); }); });
