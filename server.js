@@ -221,7 +221,7 @@ function createCasServer(config, options = {}) {
       return res.status(error.type === "entity.too.large" ? 413 : 400).json({ error: "Demande invalide." });
     }
     console.error("Demande Cas.Sn interrompue :", error.message);
-    res.status(503).json({ error: "La demande n’a pas abouti. Réessaie dans un instant." });
+    res.status(503).json({ error: error.publicMessage || "La demande n’a pas abouti. Réessaie dans un instant." });
   });
 
   io.use((socket, next) => {
