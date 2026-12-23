@@ -738,6 +738,7 @@ function connectSocket() {
   });
   socket.on("partner-left", () => {
     if (previewMode || $("chatView").hidden) return;
+    toast("Ton partenaire est parti.");
     searching();
     // Le serveur relance automatiquement la recherche.
   });
