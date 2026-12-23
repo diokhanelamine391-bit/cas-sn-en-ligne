@@ -229,7 +229,10 @@ function createCasServer(config, options = {}) {
       other.data.lastPartnerVisitorId = socket.data.visitorId;
       other.data.roomId = null;
       other.leave(roomId);
-      if (notify) other.emit("partner-left");
+      if (notify && other.connected) {
+        other.emit("partner-left");
+        if (other.data.prefs && hasAccess(other)) match(other, other.data.prefs);
+      }
     }
     return other;
   }
@@ -256,8 +259,8 @@ function createCasServer(config, options = {}) {
       other.data.roomId = roomId;
       socket.join(roomId);
       other.join(roomId);
-      socket.emit("matched", { topic, partnerGender: otherPrefs.gender });
-      other.emit("matched", { topic, partnerGender: prefs.gender });
+      socket.emit("matched", { roomId, topic, partnerGender: otherPrefs.gender });
+      other.emit("matched", { roomId, topic, partnerGender: prefs.gender });
       return;
     }
     waiting.set(socket.id, prefs);
@@ -286,15 +289,11 @@ function createCasServer(config, options = {}) {
       leave(socket);
       match(socket, raw);
     });
-    socket.on("next-partner", () => {
-      if (!allowed("search", 5, 2)) return;
+    socket.on("next-partner", roomId => {
+      if (!roomId || roomId !== socket.data.roomId || !allowed("search", 5, 2)) return;
       const prefs = socket.data.prefs;
-      const other = leave(socket, false);
+      leave(socket);
       match(socket, prefs);
-      if (other?.connected && other.data.prefs && !other.data.roomId) {
-        other.emit("chat-reset");
-        match(other, other.data.prefs);
-      }
     });
     socket.on("leave-chat", () => { leave(socket); socket.emit("chat-reset"); });
     socket.on("typing", active => {
@@ -313,7 +312,7 @@ function createCasServer(config, options = {}) {
 socket.on("send-voice", (voice, acknowledge) => {
   const reply = ok => { if (typeof acknowledge === "function") acknowledge({ ok }); };
   if (!socket.data.roomId || !hasAccess(socket)) return reply(false);
-  if (!voice || !Buffer.isBuffer(voice.audio) || !voice.audio.length || voice.audio.length > 900000) return reply(false);
+  if (!voice || voice.roomId !== socket.data.roomId || !Buffer.isBuffer(voice.audio) || !voice.audio.length || voice.audio.length > 900000) return reply(false);
   if (typeof voice.mimeType !== "string" ||
       !/^audio\/(webm|mp4|ogg)(?:;[a-z0-9=., _-]+)?$/i.test(voice.mimeType)) return reply(false);
   if (!allowed("voice", 3, .3)) return reply(false);
@@ -331,7 +330,7 @@ socket.on("send-voice", (voice, acknowledge) => {
         leave(socket);
         return socket.emit("access-required");
       }
-      const message = typeof raw === "string" ? raw.trim().slice(0, 500) : "";
+      const message = raw?.roomId === socket.data.roomId && typeof raw?.text === "string" ? raw.text.trim().slice(0, 500) : "";
       if (!socket.data.roomId || !message) {
         if (typeof acknowledge === "function") acknowledge({ ok: false });
         return;
@@ -351,7 +350,7 @@ socket.on("send-voice", (voice, acknowledge) => {
       const other = io.sockets.sockets.get(otherId);
       if (!other) return;
       store.addReport(socket.data.visitorId, other.data.visitorId, reason);
-      leave(socket);
+      leave(socket, !store.isBlocked(other.data.visitorId));
 
 if (store.isBlocked(other.data.visitorId)) {
   for (const participant of io.sockets.sockets.values()) {
