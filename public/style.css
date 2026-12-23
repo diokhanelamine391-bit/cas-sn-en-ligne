@@ -1165,7 +1165,7 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
   #landing .hero-intro { display: contents; }
   #landing .hero-copy { order: 1; }
   #landing #setupCard { order: 2; }
-  #landing .featured-photo { order: 3; margin-top: 0; }
+  #landing .featured-photo { order: 0; margin-top: 0; }
   #landing .price-strip { order: 4; margin-top: 0; }
   #landing .preview-entry { order: 5; margin-top: 0; }
   .hero-copy h1 { font-size: clamp(39px, 9vw, 60px); }
@@ -1305,4 +1305,11 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
   font-size: 13px;
   text-align: center;
   pointer-events: none;
+}
+
+#landing .hero > .featured-photo {
+  grid-column: 1 / -1;
+  width: min(100%, 900px);
+  justify-self: center;
+  margin: 0;
 }

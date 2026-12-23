@@ -53,6 +53,18 @@
   <main>
     <div id="landing">
       <section class="hero layout">
+        <figure class="featured-photo">
+          <div class="scene-stage" id="sceneStage">
+            <img id="scenePoster" src="/images/car-rapide.png" alt="Car rapide coloré dans une rue du Sénégal">
+            <div id="sceneCanvas" class="scene-canvas" aria-hidden="true"></div>
+            <span class="scene-tag" id="sceneTag" hidden>AMOUL ARRÊT</span>
+          </div>
+          <figcaption>SIKANAM PASSE <small>AY THIAAA · MOU GAW </small></figcaption>
+          <div class="scene-controls" id="sceneControls" hidden>
+            <button id="scenePause" type="button" aria-pressed="false">Mettre en pause</button>
+            <button id="scenePhoto" type="button" aria-pressed="false">Voir la photo</button>
+          </div>
+        </figure>
         <div class="hero-intro">
           <div class="hero-copy">
           <div class="eyebrow"><svg class="senegal-flag" aria-label="Drapeau du Sénégal"><use href="#flag-sn"/></svg><span>Le Sénégal en discussion</span></div>
@@ -65,19 +77,6 @@
           <a class="hero-start" href="#setupCard">Choisir mon profil <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <button class="sub-button welcome-sound" id="welcomeSoundBtn" type="button" hidden>Activer le son d’accueil</button>
           </div>
-
-          <figure class="featured-photo">
-            <div class="scene-stage" id="sceneStage">
-              <img id="scenePoster" src="/images/car-rapide.png" alt="Car rapide coloré dans une rue du Sénégal">
-              <div id="sceneCanvas" class="scene-canvas" aria-hidden="true"></div>
-              <span class="scene-tag" id="sceneTag" hidden>AMOUL ARRÊT</span>
-            </div>
-            <figcaption>SIKANAM PASSE <small>AY THIAAA · MOU GAW </small></figcaption>
-            <div class="scene-controls" id="sceneControls" hidden>
-              <button id="scenePause" type="button" aria-pressed="false">Mettre en pause</button>
-              <button id="scenePhoto" type="button" aria-pressed="false">Voir la photo</button>
-            </div>
-          </figure>
 
           <div class="price-strip" id="tarif" hidden>
             <span class="wave-logo-chip"><img src="/images/wave-logo.png" alt="Wave"></span>
