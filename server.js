@@ -254,7 +254,7 @@ function createCasServer(config, options = {}) {
       other.data.roomId = null;
       other.leave(roomId);
       if (notify && other.connected) {
-        other.emit("partner-left");
+        other.emit("partner-left", { gender: socket.data.prefs?.gender || null });
         if (other.data.prefs && hasAccess(other)) match(other, other.data.prefs);
       }
     }

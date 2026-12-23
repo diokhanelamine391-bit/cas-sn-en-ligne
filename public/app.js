@@ -732,9 +732,12 @@ function connectSocket() {
       else clearMessages();
     }
   });
-  socket.on("partner-left", () => {
+  socket.on("partner-left", data => {
     if (previewMode || $("chatView").hidden) return;
-    toast("Ton partenaire est parti.");
+    const message = data?.gender === "femme" ? "Elle a quitté la discussion."
+      : data?.gender === "homme" ? "Il a quitté la discussion."
+      : "La personne a quitté la discussion.";
+    toast(message);
     searching();
     // Le serveur relance automatiquement la recherche.
   });

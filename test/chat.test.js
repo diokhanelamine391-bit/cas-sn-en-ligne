@@ -79,10 +79,12 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     await waitingC;
     const nextA = event(a, "matched"), nextC = event(c, "matched");
     const searchingB = event(b, "searching");
+    const leftB = event(b, "partner-left");
     a.emit("next-partner", firstMatch.roomId);
     const secondMatch = await nextA;
     assert.notEqual(secondMatch.roomId, firstMatch.roomId);
     await nextC;
+    assert.equal((await leftB).gender, "homme");
     await searchingB;
     const stale = await new Promise((resolve, reject) => {
       a.timeout(3000).emit("send-message", { roomId: firstMatch.roomId, text: "Ancien message" }, (error, result) => error ? reject(error) : resolve(result));
@@ -90,7 +92,9 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     assert.equal(stale.ok, false);
     a.emit("next-partner", firstMatch.roomId);
     const searchingA = event(a, "searching");
+    const leftA = event(a, "partner-left");
     c.disconnect();
+    assert.equal((await leftA).gender, "femme");
     await searchingA;
     const d = await visitor();
     const rematchA = event(a, "matched"), rematchD = event(d, "matched");
