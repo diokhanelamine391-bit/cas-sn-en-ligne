@@ -825,9 +825,6 @@ $("setupForm").addEventListener("submit", async event => {
   if (state.access.active) startChat(prefs);
   else openPayment();
 });
-$("setupForm").querySelectorAll('input[name="gender"]').forEach(input => {
-  input.addEventListener("change", () => $("setupForm").requestSubmit());
-});
 $("previewBtn").addEventListener("click", startPreview);
 $("paymentForm").addEventListener("change", updatePaymentChoice);
 $("paymentForm").addEventListener("submit", async event => {
