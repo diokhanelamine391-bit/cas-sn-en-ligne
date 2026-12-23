@@ -154,7 +154,7 @@ function updateState(data) {
   $("accessHowCopy").textContent = freeAccess
     ? "L’accès aux discussions est gratuit temporairement."
     : "250 F CFA donnent accès aux discussions pendant 72 heures.";
-  $("continueBtn").querySelector("span").textContent = state.access.active ? "Chercher une personne" : "Continuer";
+  $("continueBtn").querySelector("span").textContent = "Lancer la discussion";
   $("photoPayBtn").querySelector("span").textContent = state.access.active ? "Voir mon accès" : state.mode === "free" ? "Choisir mes préférences" : "Payer avec Wave";
   $("formNote").querySelector("span").textContent = state.access.active
     ? "Ton accès est actif"
@@ -212,56 +212,9 @@ function updatePaymentChoice() {
     : rejected ? "La demande précédente a été refusée. Vérifie la référence avant de la renvoyer." : "";
   $("refreshWave").hidden = !pending;
 }
-const targetBoxes = Array.from(
-  $("setupForm").querySelectorAll('input[name="target"]')
-);
-
-const anyTarget = targetBoxes.find(
-  box => box.value === "indifferent"
-);
-
-const specificTargets = targetBoxes.filter(
-  box => box.value !== "indifferent"
-);
-
-if (anyTarget) {
-  targetBoxes.forEach(box => {
-    box.addEventListener("change", () => {
-      if (box === anyTarget) {
-        specificTargets.forEach(item => {
-          item.checked = anyTarget.checked;
-        });
-      } else {
-        anyTarget.checked = specificTargets.every(
-          item => item.checked
-        );
-      }
-    });
-  });
-}
-
 function getPreferences() {
   const form = new FormData($("setupForm"));
-  const targets = form.getAll("target");
-
-  let target = targets[0] || null;
-
-  if (
-    targets.includes("indifferent") ||
-    (targets.includes("homme") && targets.includes("femme"))
-  ) {
-    target = "indifferent";
-  }
-
-  if (!target) {
-    toast("Choisis au moins une personne recherchée.");
-  }
-
-  return {
-    gender: form.get("gender"),
-    target,
-    topics: form.getAll("topic")
-  };
+  return { gender: form.get("gender"), target: "indifferent", topics: ["tout"] };
 }
 
 function validPreferences(prefs) {
@@ -421,8 +374,8 @@ function searching() {
   clearMessages();
   $("chatStatus").classList.add("is-searching");
   $("chatStatus").textContent = "Recherche en cours…";
-  $("chatTopic").textContent = "Recherche d’une personne compatible";
-  addSystem("Nous cherchons une personne selon tes préférences.");
+  $("chatTopic").textContent = "Recherche automatique";
+  // Le statut indique la recherche sans ajouter de message.
 }
 function nearChatBottom() {
   const list = $("messages");
@@ -738,7 +691,7 @@ function connectSocket() {
     $("chatStatus").textContent = "En ligne · discussion en direct";
     $("chatTopic").textContent = (topics[data.topic] || "Discussion libre") +
       " · " + (data.partnerGender === "femme" ? "Une femme" : "Un homme");
-    addSystem("Vous êtes connectés. Dis bonjour !");
+
     if (newConnection) playConnectionBell();
     $("messageInput").focus();
   });
@@ -845,6 +798,9 @@ $("setupForm").addEventListener("submit", async event => {
   }
   if (state.access.active) startChat(prefs);
   else openPayment();
+});
+$("setupForm").querySelectorAll('input[name="gender"]').forEach(input => {
+  input.addEventListener("change", () => $("setupForm").requestSubmit());
 });
 $("previewBtn").addEventListener("click", startPreview);
 $("paymentForm").addEventListener("change", updatePaymentChoice);
@@ -1101,30 +1057,6 @@ async function initialize() {
   } finally { $("continueBtn").disabled = false; }
 }
 initialize();
-const topicBoxes = Array.from(
-  document.querySelectorAll('#setupForm input[name="topic"]')
-);
-
-const allTopicsBox = topicBoxes.find(box => box.value === "tout");
-const individualTopics = topicBoxes.filter(box => box.value !== "tout");
-
-if (allTopicsBox) {
-  individualTopics.forEach(box => {
-    box.checked = allTopicsBox.checked;
-  });
-
-  topicBoxes.forEach(box => {
-    box.addEventListener("change", () => {
-      if (box === allTopicsBox) {
-        individualTopics.forEach(item => {
-          item.checked = allTopicsBox.checked;
-        });
-      } else {
-        allTopicsBox.checked = individualTopics.every(item => item.checked);
-      }
-    });
-  });
-}
 function cancelVoiceRecording() {
   voiceRequest++;
 
@@ -1324,8 +1256,9 @@ micButton.addEventListener("click", event => {
 
 // Musique d'accueil Cas.Sn
 const welcomeMusic = new Audio("/accueil-mbalax.mp3");
+welcomeMusic.preload = "auto";
 welcomeMusic.loop = false;
-welcomeMusic.volume = 1;
+welcomeMusic.volume = 0.7;
 
 let welcomeMusicFinished = false;
 let welcomeMusicPlaying = false;
@@ -1357,7 +1290,9 @@ function stopWelcomeMusic() {
 }
 
 function stopWelcomeOnInteraction(event) {
-  if (!$("welcomeSoundBtn").contains(event.target)) stopWelcomeMusic();
+  if ($("welcomeSoundBtn").contains(event.target)) return;
+  if (welcomeMusicPlaying) stopWelcomeMusic();
+  else if (event.type === "click" && !welcomeMusicFinished) startWelcomeMusic();
 }
 
 $("welcomeSoundBtn").addEventListener("click", () => {

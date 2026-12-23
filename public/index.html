@@ -39,7 +39,7 @@
         <span>Cas<span class="brand-accent">.</span>Sn</span>
         <svg class="senegal-flag brand-flag" aria-hidden="true"><use href="#flag-sn"/></svg>
       </a>
-      <nav class="header-nav" aria-label="Navigation principale">
+      <nav class="header-nav" aria-label="Navigation principale" hidden>
         <a href="#how">Comment ça marche</a>
         <a href="#tarif">Accès</a>
       </nav>
@@ -58,11 +58,11 @@
           <div class="eyebrow"><svg class="senegal-flag" aria-label="Drapeau du Sénégal"><use href="#flag-sn"/></svg><span>Le Sénégal en discussion</span></div>
           <h1>Parle à quelqu’un.<br><span>À ton rythme.</span></h1>
           <p class="lead">Rencontre une personne au hasard et échange par texte ou vocal, sans profil public.</p>
-          <div class="hero-signals">
+          <div class="hero-signals" hidden>
             <span><svg class="icon"><use href="#i-person"/></svg> Sans profil public</span>
             <span><svg class="icon"><use href="#i-chat"/></svg> Texte et vocaux</span>
           </div>
-          <a class="hero-start" href="#setupCard">Préparer ma discussion <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="hero-start" href="#setupCard">Choisir mon profil <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <button class="sub-button welcome-sound" id="welcomeSoundBtn" type="button" hidden>Activer le son d’accueil</button>
           </div>
 
@@ -79,12 +79,12 @@
             </div>
           </figure>
 
-          <div class="price-strip" id="tarif">
+          <div class="price-strip" id="tarif" hidden>
             <span class="wave-logo-chip"><img src="/images/wave-logo.png" alt="Wave"></span>
             <div><strong>Accès gratuit</strong><small>Discussions ouvertes temporairement</small></div>
             <button class="photo-pay-button" id="photoPayBtn" type="button"><span>Choisir mes préférences</span> <svg class="icon"><use href="#i-arrow"/></svg></button>
           </div>
-          <div class="preview-entry">
+          <div class="preview-entry" hidden>
             <button class="sub-button preview-button" id="previewBtn" type="button">
               <svg class="icon"><use href="#i-chat"/></svg> Voir les messages en aperçu
             </button>
@@ -97,43 +97,22 @@
             <span class="card-icon"><svg class="icon"><use href="#i-spark"/></svg></span>
             <div><p class="overline">TON ESPACE</p><h2 id="setupTitle">Prépare ta discussion</h2></div>
           </div>
-          <p class="card-description">Réponds à ces trois questions pour trouver une personne qui te convient.</p>
+          <p class="card-description">Choisis ton profil pour lancer une discussion au hasard.</p>
           <form id="setupForm">
             <fieldset>
-              <legend><span class="step-number">01</span> Je suis</legend>
+              <legend>Je suis</legend>
               <div class="choices two">
                 <label><input type="radio" name="gender" value="homme" required><span>Un homme</span></label>
                 <label><input type="radio" name="gender" value="femme" required><span>Une femme</span></label>
               </div>
             </fieldset>
-            <fieldset>
-              <legend><span class="step-number">02</span> Je veux parler avec</legend>
-              <div class="choices three">
-  <label><input type="checkbox" name="target" value="homme" checked><span>Un homme</span></label>
-  <label><input type="checkbox" name="target" value="femme" checked><span>Une femme</span></label>
-  <label><input type="checkbox" name="target" value="indifferent" checked><span>Peu importe</span></label>
-</div>
-            </fieldset>
-            <fieldset>
-  <legend><span class="step-number">03</span> 👹Cas</legend>
-  <p class="choice-help">Choisis un ou plusieurs sujets.</p>
-
-  <div class="choices topic-choices">
-    <label><input type="checkbox" name="topic" value="business"><span>💰 Business et argent</span></label>
-    <label><input type="checkbox" name="topic" value="amour"><span>❤️ Amour et relations</span></label>
-    <label><input type="checkbox" name="topic" value="vie"><span>🧠 Vie et mentalité</span></label>
-    <label><input type="checkbox" name="topic" value="amitie"><span>🤝 Amitié</span></label>
-    <label><input type="checkbox" name="topic" value="religion"><span>🙏 Religion</span></label>
-    <label><input type="checkbox" name="topic" value="tout" checked><span>🌍 Tout</span></label>
-  </div>
-</fieldset>
-            <button class="primary-button" id="continueBtn" type="submit"><span>Continuer</span><svg class="icon"><use href="#i-arrow"/></svg></button>
-            <p class="form-note" id="formNote"><svg class="icon"><use href="#i-card"/></svg><span>Accès gratuit temporaire</span></p>
+            <button class="primary-button" id="continueBtn" type="submit"><span>Lancer la discussion</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+            <p class="form-note" id="formNote" hidden><svg class="icon"><use href="#i-card"/></svg><span>Accès gratuit temporaire</span></p>
           </form>
         </section>
       </section>
 
-      <section class="how-section" id="how">
+      <section class="how-section" id="how" hidden>
         <div class="layout">
           <p class="overline">COMMENT ÇA MARCHE</p>
           <h2>Une discussion en trois temps</h2>

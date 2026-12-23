@@ -320,7 +320,12 @@ function createCasServer(config, options = {}) {
       try {
         socket.data.access = await accessInfo(socket.data.visitorId);
         if (!socket.connected) return;
-        leave(socket);
+        if (!hasAccess(socket)) {
+          leave(socket);
+          return socket.emit("access-required");
+        }
+        // Une demande répétée ne doit pas interrompre un salon déjà trouvé.
+        if (socket.data.roomId || waiting.has(socket.id)) return;
         match(socket, raw);
       } catch { socket.emit("access-required"); }
     });
