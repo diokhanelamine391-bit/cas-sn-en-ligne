@@ -190,6 +190,7 @@ function createCasServer(config, options = {}) {
       other.leave(roomId);
       if (notify) other.emit("partner-left");
     }
+    return other;
   }
   function match(socket, raw) {
     if (!hasAccess(socket)) return socket.emit("access-required");
@@ -230,11 +231,18 @@ function createCasServer(config, options = {}) {
     });
     socket.on("next-partner", () => {
       const prefs = socket.data.prefs;
-      leave(socket);
-      socket.emit("chat-reset");
+      const other = leave(socket, false);
       match(socket, prefs);
+      if (other?.connected && other.data.prefs && !other.data.roomId) {
+        other.emit("chat-reset");
+        match(other, other.data.prefs);
+      }
     });
     socket.on("leave-chat", () => { leave(socket); socket.emit("chat-reset"); });
+    socket.on("typing", active => {
+      if (!socket.data.roomId) return;
+      socket.to(socket.data.roomId).emit("partner-typing", active === true);
+    });
     socket.on("voice-recording", active => {
   if (!socket.data.roomId || !hasAccess(socket)) return;
 
@@ -255,11 +263,19 @@ socket.on("send-voice", voice => {
     mimeType: voice.mimeType
   });
 });
-    socket.on("send-message", raw => {
-      if (!hasAccess(socket)) { leave(socket); return socket.emit("access-required"); }
+    socket.on("send-message", (raw, acknowledge) => {
+      if (!hasAccess(socket)) {
+        if (typeof acknowledge === "function") acknowledge({ ok: false });
+        leave(socket);
+        return socket.emit("access-required");
+      }
       const message = typeof raw === "string" ? raw.trim().slice(0, 500) : "";
-      if (!socket.data.roomId || !message) return;
+      if (!socket.data.roomId || !message) {
+        if (typeof acknowledge === "function") acknowledge({ ok: false });
+        return;
+      }
       io.to(socket.data.roomId).emit("new-message", { sender: socket.id, text: message });
+      if (typeof acknowledge === "function") acknowledge({ ok: true });
     });
     socket.on("report-partner", raw => {
       const room = rooms.get(socket.data.roomId);
