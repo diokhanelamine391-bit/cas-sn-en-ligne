@@ -43,13 +43,32 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     a.emit("send-message", "Bonjour !");
     assert.equal((await receivedA).sender, a.id);
     assert.equal((await receivedB).text, "Bonjour !");
-    const left = event(b, "partner-left"), searching = event(a, "searching");
+    const typing = event(b, "partner-typing");
+    a.emit("typing", true);
+    assert.equal(await typing, true);
+    const recording = event(b, "partner-recording");
+    a.emit("voice-recording", true);
+    assert.equal(await recording, true);
+    const voice = event(b, "new-voice");
+    a.emit("send-voice", { audio: Buffer.from([1, 2, 3]), mimeType: "audio/webm" });
+    assert.deepEqual((await voice).audio, Buffer.from([1, 2, 3]));
+    const confirmation = await new Promise((resolve, reject) => {
+      a.timeout(3000).emit("send-message", "Encore !", (error, result) => {
+        if (error) reject(error);
+        else resolve(result);
+      });
+    });
+    assert.equal(confirmation.ok, true);
+    const c = await visitor();
+    const waitingC = event(c, "searching");
+    c.emit("find-partner", { gender: "femme", target: "homme", topics: ["business"] });
+    await waitingC;
+    const nextA = event(a, "matched"), nextC = event(c, "matched");
+    const searchingB = event(b, "searching");
     a.emit("next-partner");
-    await left;
-    await searching;
-    const searchingAgain = event(b, "searching");
-    b.emit("next-partner");
-    await searchingAgain;
+    await nextA;
+    await nextC;
+    await searchingB;
   } finally {
     sockets.forEach(socket => socket.disconnect());
     await new Promise(resolve => instance.close(resolve));

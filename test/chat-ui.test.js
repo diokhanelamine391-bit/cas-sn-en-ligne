@@ -39,6 +39,7 @@ test("un seul vocal est affiché après plusieurs entrées en discussion", () =>
     stopPreview() {},
     savePreferences() {},
     searching() {},
+    setPartnerActivity() {},
     addVoiceMessage: (data, mine) => voices.push({ data, mine }),
     navigator: { vibrate() {} },
     canVibrate: false
@@ -55,6 +56,7 @@ test("un seul vocal est affiché après plusieurs entrées en discussion", () =>
   );
   assert.equal(listeners.get("new-voice").length, 1);
   assert.equal(listeners.get("partner-recording").length, 1);
+  assert.equal(listeners.get("partner-typing").length, 1);
   for (const handler of listeners.get("new-voice")) {
     handler({ sender: "other", audio: new Uint8Array([1, 2, 3]) });
   }
