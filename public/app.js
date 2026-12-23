@@ -1,13 +1,19 @@
 const $ = id => document.getElementById(id);
 const topics = {
-  problemes: "Parler de ses problèmes",
-  divertissement: "Se divertir",
-  libre: "Discussion libre"
+  business: "Business et argent",
+  amour: "Amour et relations",
+  vie: "Vie et mentalité",
+  amitie: "Amitié",
+  religion: "Religion",
+  tout: "Discussion libre"
 };
 let state = null;
 let socket = null;
 let currentPrefs = null;
 let matched = false;
+let voiceSession = null;
+let voiceRequest = 0;
+let voiceOpening = false;
 let toastTimer;
 let previewMode = false;
 let previewTimers = [];
@@ -236,7 +242,12 @@ function restorePreferences() {
 function setMatched(value) {
   matched = value;
   $("voiceBtn").disabled = !value || previewMode;
-if (!value) cancelVoiceRecording();
+if (!value) {
+    cancelVoiceRecording();
+    $("recordingIndicator").hidden = true;
+    $("chatStatus").hidden = false;
+  }
+  updateComposer();
   $("messageInput").disabled = !value;
   $("sendBtn").disabled = !value;
   $("quizBtn").disabled = !value;
@@ -252,20 +263,7 @@ function clearMessages() {
   });
 
   $("messages").replaceChildren();
-}
-function addSystem(text) {
-  const item = document.createElement("div");
-  item.className = "system-message";
-  item.textContent = text;
-  $("messages").append(item);
-  $("messages").scrollTop = $("messages").scrollHeight;
-}
-function addMessage(text, mine) {
-  const item = document.createElement("div");
-  item.className = "bubble " + (mine ? "mine" : "theirs");
-  item.textContent = text;
-  $("messages").append(item);
-  $("messages").scrollTop = $("messages").scrollHeight;
+  $("newMessagesBtn").hidden = true;
 }
 function later(callback, delay) {
   const reduced = document.documentElement.classList.contains("reduce-motion");
@@ -276,8 +274,7 @@ function showTyping() {
   item.className = "system-message typing-indicator";
   item.id = "previewTyping";
   item.textContent = "L’autre personne écrit…";
-  $("messages").append(item);
-  $("messages").scrollTop = $("messages").scrollHeight;
+  appendChatItem(item);
 }
 function previewIncoming(text) {
   $("previewTyping")?.remove();
@@ -289,7 +286,7 @@ function stopPreview() {
   previewTimers = [];
   previewMode = false;
   previewReply = 0;
-  $("chatEyebrow").textContent = "DISCUSSION ANONYME";
+  $("chatEyebrow").textContent = "Discussion anonyme";
   $("chatIdentity").textContent = "Identité privée";
   $("previewNotice").hidden = true;
   $("nextLabel").textContent = "Suivant";
@@ -302,7 +299,7 @@ function startPreview() {
   currentPrefs = null;
   $("landing").hidden = true;
   $("chatView").hidden = false;
-  $("chatEyebrow").textContent = "APERÇU";
+  $("chatEyebrow").textContent = "Aperçu de discussion";
   $("chatStatus").textContent = "Aperçu de discussion";
   $("chatTopic").textContent = "Conversation simulée";
   $("chatIdentity").textContent = "Sans paiement";
@@ -332,159 +329,170 @@ function searching() {
   $("chatTopic").textContent = "Recherche d’une personne compatible";
   addSystem("Nous cherchons une personne selon tes préférences.");
 }
+function nearChatBottom() {
+  const list = $("messages");
+  return list.scrollHeight - list.clientHeight - list.scrollTop < 80;
+}
+
+function appendChatItem(item, forceScroll = false) {
+  const list = $("messages");
+  const follow = forceScroll || nearChatBottom();
+  list.append(item);
+  if (follow) {
+    list.scrollTop = list.scrollHeight;
+    $("newMessagesBtn").hidden = true;
+  } else {
+    $("newMessagesBtn").hidden = false;
+  }
+}
+
+function addSystem(text) {
+  const item = document.createElement("div");
+  item.className = "system-message";
+  item.textContent = text;
+  appendChatItem(item);
+}
+
+function addMessage(text, mine) {
+  const item = document.createElement("div");
+  item.className = "bubble " + (mine ? "mine" : "theirs");
+  item.textContent = text;
+  appendChatItem(item, mine);
+}
+
+$("messages").addEventListener("scroll", () => {
+  if (nearChatBottom()) $("newMessagesBtn").hidden = true;
+});
+$("newMessagesBtn").addEventListener("click", () => {
+  const smooth = !document.documentElement.classList.contains("reduce-motion");
+  $("messages").scrollTo({ top: $("messages").scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  $("newMessagesBtn").hidden = true;
+});
+
+function formatVoiceTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+}
+
+function addVoiceMessage(data, mine) {
+  const bubble = document.createElement("div");
+  bubble.className = "bubble voice-bubble " + (mine ? "mine" : "theirs");
+  const player = document.createElement("div");
+  player.className = "voice-player";
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "voice-play";
+  play.textContent = "▶";
+  play.setAttribute("aria-label", "Lire le vocal");
+  const body = document.createElement("div");
+  body.className = "voice-player-body";
+  const wave = document.createElement("div");
+  wave.className = "voice-wave";
+  const bars = Array.from({ length: 28 }, (_, index) => {
+    const bar = document.createElement("span");
+    bar.style.height = (5 + (Math.sin(index * 1.7) + Math.sin(index * .53) + 2) * 4) + "px";
+    wave.append(bar);
+    return bar;
+  });
+  const seek = document.createElement("input");
+  seek.type = "range";
+  seek.min = "0";
+  seek.max = "1000";
+  seek.value = "0";
+  seek.disabled = true;
+  seek.setAttribute("aria-label", "Position dans le vocal");
+  wave.append(seek);
+  const time = document.createElement("span");
+  time.className = "voice-time";
+  time.textContent = "0:00";
+  const audio = document.createElement("audio");
+  audio.preload = "metadata";
+  audio.hidden = true;
+  const blob = new Blob([data.audio], { type: data.mimeType || "audio/webm" });
+  audio.src = URL.createObjectURL(blob);
+  let decodedDuration = 0;
+  const duration = () => Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : decodedDuration;
+  function refresh() {
+    const total = duration();
+    const progress = total ? Math.min(1, audio.currentTime / total) : 0;
+    seek.disabled = !total;
+    seek.value = String(Math.round(progress * 1000));
+    bars.forEach((bar, index) => bar.classList.toggle("played", index / bars.length < progress));
+    time.textContent = formatVoiceTime(audio.paused && audio.currentTime === 0 ? total : audio.currentTime);
+    play.textContent = audio.paused ? "▶" : "Ⅱ";
+    play.setAttribute("aria-label", audio.paused ? "Lire le vocal" : "Mettre le vocal en pause");
+  }
+  play.addEventListener("click", async () => {
+    if (!audio.paused) return audio.pause();
+    document.querySelectorAll(".voice-player audio").forEach(other => {
+      if (other !== audio) other.pause();
+    });
+    try { await audio.play(); } catch { toast("Impossible de lire ce vocal."); }
+  });
+  seek.addEventListener("input", () => {
+    if (duration()) audio.currentTime = Number(seek.value) / 1000 * duration();
+    refresh();
+  });
+  ["loadedmetadata", "timeupdate", "play", "pause"].forEach(name => audio.addEventListener(name, refresh));
+  audio.addEventListener("ended", () => { audio.currentTime = 0; refresh(); });
+  body.append(wave, time);
+  player.append(play, body, audio);
+  bubble.append(player);
+  appendChatItem(bubble, mine);
+
+  // The duration and waveform also work for recordings without duration metadata.
+  (async () => {
+    try {
+      const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!Offline) return;
+      const decoded = await new Offline(1, 1, 44100).decodeAudioData(await blob.arrayBuffer());
+      decodedDuration = decoded.duration;
+      const samples = decoded.getChannelData(0);
+      const peaks = bars.map((_, index) => {
+        const start = Math.floor(index * samples.length / bars.length);
+        const end = Math.floor((index + 1) * samples.length / bars.length);
+        let peak = 0;
+        for (let i = start; i < end; i += 32) peak = Math.max(peak, Math.abs(samples[i]));
+        return peak;
+      });
+      const maximum = Math.max(...peaks, .001);
+      bars.forEach((bar, index) => { bar.style.height = (5 + 22 * peaks[index] / maximum) + "px"; });
+      refresh();
+    } catch {}
+  })();
+}
+
+function bindVoiceEvents(connection) {
+  connection.on("partner-recording", active => {
+    if (!matched || previewMode) return;
+    $("recordingIndicator").hidden = active !== true;
+    $("chatStatus").hidden = active === true;
+  });
+  connection.on("new-voice", data => {
+    if (!matched || previewMode || !data?.audio) return;
+    const mine = data.sender === connection.id;
+    if (!mine) {
+      $("recordingIndicator").hidden = true;
+      $("chatStatus").hidden = false;
+    }
+    addVoiceMessage(data, mine);
+    if (!mine && canVibrate && $("messageVibration").checked) navigator.vibrate(15);
+  });
+}
+
 function startChat(prefs) {
-    stopWelcomeMusic();
+  stopWelcomeMusic();
   stopPreview();
   currentPrefs = prefs;
   savePreferences(prefs);
   $("landing").hidden = true;
   $("chatView").hidden = false;
   searching();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: "auto" });
   if (socket?.connected) socket.emit("find-partner", prefs);
-  else if (socket) socket.on("partner-recording", active => {
-  $("partnerRecording")?.remove();
-
-  if (!active || !matched || previewMode) return;
-
-  const message = document.createElement("div");
-  message.id = "partnerRecording";
-  message.className = "system-message";
-  message.textContent = "🎙️ L’autre personne enregistre un vocal…";
-
-  $("messages").append(message);
-  $("messages").scrollTop = $("messages").scrollHeight;
-});
-
-socket.on("new-voice", data => {
-  if (!matched || previewMode || !data?.audio) return;
-
-  const mine = data.sender === socket.id;
-  if (!mine) $("partnerRecording")?.remove();
-
-  const bubble = document.createElement("div");
-  bubble.className = "bubble " + (mine ? "mine" : "theirs");
-  bubble.style.width = "min(78%, 320px)";
-
-  const title = document.createElement("span");
-  title.style.cssText =
-    "font-size:13px;font-weight:650;color:var(--voice-accent)";
-  title.textContent = "🎙️ Message vocal";
-
-  const wave = document.createElement("span");
-  wave.setAttribute("aria-hidden", "true");
-  wave.style.cssText =
-    "display:flex;align-items:center;gap:3px;height:34px;";
-
-  const bars = Array.from({ length: 36 }, () => {
-    const bar = document.createElement("span");
-    bar.style.cssText = `
-      flex:1;
-      min-width:1px;
-      height:4px;
-      border-radius:5px;
-      background:#627e91;
-      transition:background-color .18s;
-    `;
-    wave.append(bar);
-    return bar;
-  });
-
-  const player = document.createElement("audio");
-  player.controls = true;
-  player.preload = "metadata";
-  player.style.width = "100%";
-
-  const audio = new Blob([data.audio], {
-    type: data.mimeType
-  });
-
-  player.src = URL.createObjectURL(audio);
-
-  let duration = 0;
-
-  function formatTime(seconds) {
-    if (!Number.isFinite(seconds)) return "0:00";
-    const minutes = Math.floor(seconds / 60);
-    const rest = Math.floor(seconds % 60);
-    return minutes + ":" + String(rest).padStart(2, "0");
-  }
-
-  function updateWave() {
-    const total = duration ||
-      (Number.isFinite(player.duration) ? player.duration : 0);
-
-    const progress = total ? player.currentTime / total : 0;
-
-    bars.forEach((bar, index) => {
-      bar.style.backgroundColor = index / bars.length < progress
-        ? "var(--voice-accent, #80dfff)"
-        : "#627e91";
-    });
-
-    title.textContent = "🎙️ Message vocal · " +
-      formatTime(player.currentTime) +
-      " / " + formatTime(total);
-  }
-
-  player.addEventListener("timeupdate", updateWave);
-  player.addEventListener("loadedmetadata", updateWave);
-  player.addEventListener("ended", updateWave);
-
-  bubble.append(title, wave, player);
-  $("messages").append(bubble);
-  $("messages").scrollTop = $("messages").scrollHeight;
-
-  async function prepareWave() {
-    try {
-      const Offline = window.OfflineAudioContext ||
-        window.webkitOfflineAudioContext;
-
-      const context = new Offline(1, 1, 44100);
-      const decoded = await context.decodeAudioData(
-        await audio.arrayBuffer()
-      );
-
-      duration = decoded.duration;
-      const samples = decoded.getChannelData(0);
-
-      const peaks = bars.map((bar, index) => {
-        const start = Math.floor(index * samples.length / bars.length);
-        const end = Math.floor((index + 1) * samples.length / bars.length);
-        let peak = 0;
-
-        for (let i = start; i < end; i += 32) {
-          peak = Math.max(peak, Math.abs(samples[i]));
-        }
-
-        return peak;
-      });
-
-      const maximum = Math.max(...peaks, 0.001);
-
-      bars.forEach((bar, index) => {
-        bar.style.height = (4 + 26 * peaks[index] / maximum) + "px";
-      });
-
-      updateWave();
-    } catch {
-      wave.style.display = "none";
-    }
-  }
-
-  prepareWave();
-});
-
-socket.on("partner-left", () => {
-  $("partnerRecording")?.remove();
-});
-
-socket.on("disconnect", () => {
-  $("partnerRecording")?.remove();
-});
-
-socket.connect();
 }
+
+
 function showLanding() {
   stopPreview();
   const url = new URL(window.location.href);
@@ -520,7 +528,9 @@ $("photoPayBtn").addEventListener("click", () => {
   openPayment();
 });
 function connectSocket() {
+  if (socket) return;
   socket = io({ autoConnect: false });
+  bindVoiceEvents(socket);
   socket.on("connect", () => {
     if (!$("chatView").hidden && currentPrefs) {
       searching();
@@ -535,7 +545,7 @@ function connectSocket() {
     if (previewMode || $("chatView").hidden) return;
     setMatched(true);
     clearMessages();
-    $("chatStatus").textContent = "Connecté — discussion libre";
+    $("chatStatus").textContent = "En ligne · discussion en direct";
     $("chatTopic").textContent = (topics[data.topic] || "Discussion libre") +
       " · " + (data.partnerGender === "femme" ? "Une femme" : "Un homme");
     addSystem("Vous êtes connectés. Dis bonjour !");
@@ -734,6 +744,38 @@ $("nextBtn").addEventListener("click", () => {
   searching();
   socket.emit("next-partner");
 });
+function updateComposer() {
+  const input = $("messageInput");
+  const hasText = input.value.trim().length > 0;
+  $("sendBtn").hidden = !hasText;
+  $("voiceBtn").hidden = hasText && !voiceSession;
+  input.style.height = "auto";
+  if (input.scrollHeight) input.style.height = Math.min(input.scrollHeight, 112) + "px";
+}
+function setVoiceButton(recording) {
+  const button = $("voiceBtn");
+  button.classList.toggle("recording", recording);
+  button.querySelector("use").setAttribute("href", recording ? "#i-stop" : "#i-mic");
+  button.setAttribute("aria-label", recording ? "Arrêter et envoyer le vocal" : "Enregistrer un vocal");
+  button.title = recording ? "Arrêter et envoyer" : "Enregistrer un vocal";
+}
+$("messageInput").addEventListener("input", updateComposer);
+$("messageInput").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && window.matchMedia("(pointer: fine)").matches) {
+    event.preventDefault();
+    if (!$("sendBtn").disabled && $("messageInput").value.trim()) $("messageForm").requestSubmit();
+  }
+});
+document.querySelectorAll(".chat-actions button").forEach(button => {
+  button.addEventListener("click", () => { $("chatMenu").open = false; });
+});
+document.addEventListener("click", event => {
+  if (!$("chatMenu").contains(event.target)) $("chatMenu").open = false;
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") $("chatMenu").open = false;
+});
+updateComposer();
 $("messageForm").addEventListener("submit", event => {
   event.preventDefault();
   const text = $("messageInput").value.trim();
@@ -741,6 +783,7 @@ $("messageForm").addEventListener("submit", event => {
   if (previewMode) {
     addMessage(text, true);
     $("messageInput").value = "";
+    updateComposer();
     $("messageInput").focus();
     $("messageInput").disabled = true;
     $("sendBtn").disabled = true;
@@ -758,6 +801,7 @@ $("messageForm").addEventListener("submit", event => {
   if (!socket?.connected) return;
   socket.emit("send-message", text);
   $("messageInput").value = "";
+    updateComposer();
   $("messageInput").focus();
 });
 $("quizBtn").addEventListener("click", () => { if (matched) socket.emit("start-quiz"); });
@@ -837,10 +881,6 @@ if (allTopicsBox) {
     });
   });
 }
-let voiceSession = null;
-let voiceRequest = 0;
-let voiceOpening = false;
-
 function cancelVoiceRecording() {
   voiceRequest++;
 
@@ -886,9 +926,9 @@ $("voiceBtn").addEventListener("click", async () => {
       return;
     }
 
-    const recorder = new MediaRecorder(stream, {
-      audioBitsPerSecond: 48000
-    });
+    const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]
+      .find(type => MediaRecorder.isTypeSupported(type));
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : { audioBitsPerSecond: 48000 });
 
     const chunks = [];
     const session = { recorder, cancelled: false };
@@ -926,7 +966,8 @@ $("voiceBtn").addEventListener("click", async () => {
         toast("Impossible d’envoyer le vocal.");
       } finally {
         voiceSession = null;
-        $("voiceBtn").textContent = "🎙️";
+        setVoiceButton(false);
+        updateComposer();
         $("voiceStatus").hidden = true;
       }
     };
@@ -934,7 +975,7 @@ $("voiceBtn").addEventListener("click", async () => {
     recorder.start();
     socket.emit("voice-recording", true);
 
-    $("voiceBtn").textContent = "⏹️";
+    setVoiceButton(true);
     $("voiceStatus").textContent =
       "🔴 Enregistrement… Appuie sur ⏹️ pour envoyer.";
     $("voiceStatus").hidden = false;

@@ -22,6 +22,10 @@
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 22V4m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
   </svg>
 
   <header class="site-header">
@@ -134,32 +138,33 @@
     <section class="chat-view layout" id="chatView" hidden>
       <div class="chat-card">
         <div class="chat-header">
-          <div class="chat-heading"><span class="card-icon"><svg class="icon"><use href="#i-chat"/></svg></span><div><p class="overline" id="chatEyebrow">DISCUSSION ANONYME</p><h2 id="chatStatus" aria-live="polite">Recherche en cours…</h2></div></div>
-          <button class="icon-button" id="closeChatBtn" type="button" aria-label="Quitter la discussion"><svg class="icon"><use href="#i-close"/></svg></button>
+          <button class="icon-button chat-back" id="closeChatBtn" type="button" aria-label="Quitter la discussion"><svg class="icon"><use href="#i-back"/></svg></button>
+          <div class="chat-heading">
+            <span class="chat-avatar" aria-hidden="true"><svg class="icon"><use href="#i-person"/></svg></span>
+            <div><h2 id="chatEyebrow">Discussion anonyme</h2><p class="chat-status" aria-live="polite"><span id="chatStatus">Recherche en cours…</span><span id="recordingIndicator" hidden>Enregistre un vocal…</span></p></div>
+          </div>
+          <details class="chat-menu" id="chatMenu">
+            <summary class="icon-button" aria-label="Options de discussion"><svg class="icon"><use href="#i-more"/></svg></summary>
+            <div class="chat-actions">
+              <button class="sub-button" id="nextBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg> <span id="nextLabel">Suivant</span></button>
+              <button class="sub-button" id="quizBtn" type="button"><svg class="icon"><use href="#i-spark"/></svg> Quiz</button>
+              <button class="sub-button report-button" id="reportBtn" type="button"><svg class="icon"><use href="#i-flag"/></svg> Signaler</button>
+            </div>
+          </details>
         </div>
         <div class="chat-meta"><span id="chatTopic">Recherche d’une personne compatible</span><span id="chatIdentity">Identité privée</span></div>
         <p class="preview-notice" id="previewNotice" hidden>Exemple animé. Tu peux aussi écrire un message pour essayer.</p>
-        <div class="messages" id="messages" role="log" aria-live="polite"></div>
-        <div class="quiz-panel" id="quizPanel" hidden></div>
-        <form class="composer" id="messageForm">
-  <input id="messageInput" maxlength="500" autocomplete="off"
-    placeholder="Écris ton message…" aria-label="Ton message" disabled>
-
-  <button class="send-button" id="voiceBtn" type="button"
-    aria-label="Enregistrer un vocal" disabled>🎙️</button>
-
-  <button class="send-button" id="sendBtn" type="submit"
-    aria-label="Envoyer">
-    <svg class="icon"><use href="#i-arrow"/></svg>
-  </button>
-</form>
-
-<p id="voiceStatus" aria-live="polite" hidden></p>
-        <div class="chat-actions">
-          <button class="sub-button" id="nextBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg> <span id="nextLabel">Suivant</span></button>
-          <button class="sub-button" id="quizBtn" type="button"><svg class="icon"><use href="#i-spark"/></svg> Quiz</button>
-          <button class="sub-button report-button" id="reportBtn" type="button"><svg class="icon"><use href="#i-flag"/></svg> Signaler</button>
+        <div class="chat-timeline">
+          <div class="messages" id="messages" role="log" aria-live="polite"></div>
+          <button class="new-messages" id="newMessagesBtn" type="button" hidden>Nouveaux messages ↓</button>
         </div>
+        <div class="quiz-panel" id="quizPanel" hidden></div>
+        <p id="voiceStatus" aria-live="polite" hidden></p>
+        <form class="composer" id="messageForm">
+          <textarea id="messageInput" rows="1" maxlength="500" autocomplete="off" placeholder="Écris ton message…" aria-label="Ton message" disabled></textarea>
+          <button class="send-button" id="voiceBtn" type="button" aria-label="Enregistrer un vocal" title="Enregistrer un vocal" disabled><svg class="icon"><use href="#i-mic"/></svg></button>
+          <button class="send-button" id="sendBtn" type="submit" aria-label="Envoyer le message" title="Envoyer le message"><svg class="icon"><use href="#i-arrow"/></svg></button>
+        </form>
       </div>
     </section>
   </main>
