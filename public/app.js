@@ -1142,7 +1142,7 @@ function finishVoiceRecording(cancelled = false) {
 $( "cancelVoiceBtn" ).addEventListener("click", () => finishVoiceRecording(true));
 $( "sendVoiceBtn" ).addEventListener("click", () => finishVoiceRecording());
 
-async function startVoiceRecording(mode) {
+async function startVoiceRecording(mode, gesture = null) {
   if (!matched || !chatRoomId || previewMode || !socket?.connected || voiceOpening || voiceSession) return;
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
     toast("Le micro nécessite un navigateur compatible et une connexion HTTPS.");
@@ -1159,7 +1159,7 @@ async function startVoiceRecording(mode) {
       return;
     }
     const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]
-      .find(type => MediaRecorder.isTypeSupported(type));
+      .find(type => MediaRecorder.isTypeSupported?.(type));
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : { audioBitsPerSecond: 48000 });
     const chunks = [];
     const session = { recorder, roomId, cancelled: false, started: Date.now() };
@@ -1197,9 +1197,11 @@ async function startVoiceRecording(mode) {
       }
     };
     recorder.start();
+    if (gesture?.released || gesture?.locked) mode = "toggle";
+    session.mode = mode;
     showRecordingEffects(stream, session);
     $("voiceRecordingPanel").classList.toggle("is-toggle", mode === "toggle");
-    $("recordingHint").textContent = mode === "toggle" ? "Enregistrement en cours" : "Glisse à gauche pour annuler";
+    $("recordingHint").textContent = mode === "toggle" ? "Enregistrement en cours" : "Relâche pour envoyer · glisse pour annuler";
     socket.emit("voice-recording", true);
     setVoiceButton(true);
     updateComposer();
@@ -1213,10 +1215,6 @@ async function startVoiceRecording(mode) {
   }
 }
 
-window.addEventListener("blur", () => {
-  voiceGesture = null;
-  cancelVoiceRecording();
-});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     voiceGesture = null;
@@ -1228,23 +1226,43 @@ micButton.addEventListener("contextmenu", event => event.preventDefault());
 micButton.addEventListener("pointerdown", event => {
   if (event.button !== 0 || !matched || previewMode) return;
   event.preventDefault();
-  if (voiceSession) return finishVoiceRecording();
-  if (voiceGesture) return;
-  voiceGesture = { id: event.pointerId, x: event.clientX, cancel: false };
-  micButton.setPointerCapture(event.pointerId);
-  startVoiceRecording("hold");
+  if (voiceSession) {
+    if (voiceSession.mode === "toggle") finishVoiceRecording();
+    return;
+  }
+  if (voiceGesture || voiceOpening) return;
+  const gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, cancel: false, locked: false, released: false };
+  voiceGesture = gesture;
+  try { micButton.setPointerCapture(event.pointerId); } catch {}
+  startVoiceRecording("hold", gesture);
 });
 micButton.addEventListener("pointermove", event => {
   if (!voiceGesture || voiceGesture.id !== event.pointerId) return;
-  voiceGesture.cancel = event.clientX < voiceGesture.x - 65;
+  if (Number.isFinite(event.clientY) && Number.isFinite(voiceGesture.y) && event.clientY < voiceGesture.y - 75) voiceGesture.locked = true;
+  voiceGesture.cancel = !voiceGesture.locked && event.clientX < voiceGesture.x - 65;
   $("voiceRecordingPanel").classList.toggle("will-cancel", voiceGesture.cancel);
-  $("recordingHint").textContent = voiceGesture.cancel ? "Relâche pour annuler" : "Glisse à gauche pour annuler";
+  $("recordingHint").textContent = voiceGesture.locked ? "Enregistrement verrouillé" : voiceGesture.cancel ? "Relâche pour annuler" : "Relâche pour envoyer";
 });
 function endVoiceGesture(event, cancelled) {
   if (!voiceGesture || voiceGesture.id !== event.pointerId) return;
-  const shouldCancel = cancelled || voiceGesture.cancel;
+  const gesture = voiceGesture;
   voiceGesture = null;
-  finishVoiceRecording(shouldCancel);
+  if (cancelled || gesture.cancel) {
+    finishVoiceRecording(true);
+    return;
+  }
+  gesture.released = true;
+  if (!voiceSession) {
+    gesture.locked = true;
+    return;
+  }
+  if (gesture.locked || Date.now() - voiceSession.started < 300) {
+    voiceSession.mode = "toggle";
+    $("voiceRecordingPanel").classList.toggle("is-toggle", true);
+    $("recordingHint").textContent = "Enregistrement en cours";
+    return;
+  }
+  finishVoiceRecording();
 }
 micButton.addEventListener("pointerup", event => endVoiceGesture(event, false));
 micButton.addEventListener("pointercancel", event => endVoiceGesture(event, true));
@@ -1254,6 +1272,7 @@ micButton.addEventListener("click", event => {
   if (voiceSession) finishVoiceRecording();
   else startVoiceRecording("toggle");
 });
+
 // Musique d'accueil Cas.Sn
 const welcomeMusic = new Audio("/accueil-mbalax.mp3");
 welcomeMusic.loop = false;

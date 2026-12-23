@@ -836,10 +836,10 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
 .voice-cancel {
   border: 0;
   background: transparent;
-  color: #ffb6b6;
+  color: #b9d8ea;
   font-weight: 600;
 }
-.recording-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff777c; animation: recording-pulse 1s ease-in-out infinite; }
+.recording-dot { width: 9px; height: 9px; border-radius: 50%; background: #83d9ff; animation: recording-pulse 1s ease-in-out infinite; }
 .recording-time { color: #f5f8fc; font-variant-numeric: tabular-nums; }
 .recording-wave { display: flex; align-items: center; gap: 3px; height: 30px; overflow: hidden; }
 .recording-wave i { width: 3px; height: 10px; border-radius: 4px; background: #ff9296; animation: recording-wave .7s ease-in-out infinite alternate; }
@@ -883,11 +883,11 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
   flex: 0 0 auto;
   border-radius: 50%;
 }
-#voiceBtn.recording { background: #ff8f91; color: #32151a; }
+#voiceBtn.recording { background: #83d9ff; color: #10212c; }
 #voiceStatus {
   margin: 0;
   padding: 7px 20px;
-  color: #ffc2c2;
+  color: #b9d8ea;
   background: #192532;
   font-size: 13px;
 }
@@ -1220,8 +1220,8 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
 .recording-hint { font-size: 11px; color: #a9bdcc; }
 .voice-send { display: none; border: 0; border-radius: 20px; padding: 7px 12px; background: var(--blue); color: #10212c; font-weight: 700; }
 .voice-recording-panel.is-toggle .voice-send { display: inline-block; }
-.voice-recording-panel.will-cancel { border-color: #ff8f91; background: #321c25; }
-.voice-recording-panel.will-cancel .recording-hint { color: #ffb6b6; }
+.voice-recording-panel.will-cancel { border-color: #83d9ff; background: #162b39; }
+.voice-recording-panel.will-cancel .recording-hint { color: #b9d8ea; }
 .voice-hint { flex: 0 0 auto; margin: 0; padding: 0 14px max(8px, env(safe-area-inset-bottom)); background: #192532; color: #9eb2c2; text-align: center; font-size: 11px; }
 #chatStatus.is-searching::before {
   content: "";
