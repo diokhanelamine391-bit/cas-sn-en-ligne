@@ -150,13 +150,14 @@ function updateState(data) {
   $("pendingBox").hidden = !state.pending;
   $("paymentForm").hidden = Boolean(state.pending);
   if (state.pending) {
-    $("resumePayment").href = state.pending.url;
+    $("resumePayment").hidden = !state.pending.url;
+    if (state.pending.url) $("resumePayment").href = state.pending.url;
     $("resumePayment").textContent = "Reprendre avec " + (state.pending.provider === "wave" ? "Wave" : "Orange Money");
   }
-  $("modeNotice").hidden = ["live", "wave-link"].includes(state.mode);
+  $("modeNotice").hidden = ["live", "wave-link", "saspay-live"].includes(state.mode);
   $("modeNotice").textContent = state.mode === "free"
     ? "Accès gratuit temporaire. Aucun paiement demandé."
-    : "Mode test PayDunya. Aucun paiement réel n’est effectué.";
+    : "Mode test. Aucun paiement réel n’est effectué.";
   $("payBtn").querySelector("span").textContent = state.mode === "free"
     ? "Activer l’accès gratuit" : "Continuer vers le paiement";
   $("orangeChoice").hidden = !state.orangeEnabled || wavePending;
@@ -167,6 +168,9 @@ function updateState(data) {
 function updatePaymentChoice() {
   if (!state) return;
   const provider = new FormData($("paymentForm")).get("provider");
+  const sas = ["saspay-test", "saspay-live"].includes(state.mode);
+  $("sasPhonePanel").hidden = !sas || Boolean(state.pending);
+  $("sasPhone").required = sas && !state.pending;
   const manual = state.mode === "wave-link" && provider === "wave" && !state.pending;
   $("payBtn").hidden = manual;
   $("waveManualPanel").hidden = !manual;
@@ -828,8 +832,12 @@ $("paymentForm").addEventListener("submit", async event => {
       if (validPreferences(currentPrefs)) startChat(currentPrefs);
       else toast("Accès actif. Choisis tes préférences pour discuter.");
     } else {
-      const result = await api("/api/payments/create", { provider });
-      window.location.assign(result.url);
+      const result = await api("/api/payments/create", { provider, phone: $("sasPhone").value });
+      if (result.url) window.location.assign(result.url);
+      else {
+        updateState(await api("/api/bootstrap"));
+        toast("Confirme le paiement dans Wave, puis vérifie son état.");
+      }
     }
   } catch (error) {
     setError("paymentError", error.message);
@@ -1318,3 +1326,18 @@ welcomeMusic.addEventListener("error", stopWelcomeMusic);
 document.addEventListener("click", stopWelcomeOnClick, true);
 
 startWelcomeMusic();
+
+// Vérifier les paiements en attente auprès du serveur.
+let checkingSas = false;
+setInterval(async () => {
+  if (!state || !["saspay-test", "saspay-live"].includes(state.mode) || !state.pending || checkingSas || document.hidden) return;
+  checkingSas = true;
+  try {
+    const next = await api("/api/payments/refresh", {});
+    updateState(next);
+    if (next.access.active) {
+      if ($("paymentDialog").open) $("paymentDialog").close();
+      toast("Paiement confirmé. Ton accès est actif.");
+    }
+  } catch {} finally { checkingSas = false; }
+}, 8000);

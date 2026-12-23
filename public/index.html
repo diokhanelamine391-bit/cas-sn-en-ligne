@@ -224,6 +224,11 @@
         <label><input type="radio" name="provider" value="wave" checked><span class="wave-logo-chip"><img src="/images/wave-logo.png" alt="Wave"></span></label>
         <label id="orangeChoice"><input type="radio" name="provider" value="orange"><span class="provider-mark orange-mark">OM</span><b>Orange Money</b></label>
       </div>
+      <div id="sasPhonePanel" class="restore-form" hidden>
+        <label for="sasPhone">Numéro Wave Sénégal</label>
+        <input id="sasPhone" type="tel" autocomplete="tel" placeholder="+221 77 000 00 00" maxlength="20">
+        <p class="wave-instructions">Ton numéro est transmis à SasPay pour le paiement.</p>
+      </div>
       <button class="primary-button" id="payBtn" type="submit"><span>Continuer vers le paiement</span><svg class="icon"><use href="#i-arrow"/></svg></button>
     </form>
     <section class="wave-manual-panel" id="waveManualPanel" hidden>
