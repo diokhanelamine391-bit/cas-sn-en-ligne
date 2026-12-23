@@ -14,6 +14,11 @@ let matched = false;
 let voiceSession = null;
 let voiceRequest = 0;
 let voiceOpening = false;
+let typingSent = false;
+let typingTimer;
+let lastTypingSignal = 0;
+const partnerActivity = { typing: false, voice: false };
+const partnerActivityTimers = {};
 let toastTimer;
 let previewMode = false;
 let previewTimers = [];
@@ -242,10 +247,11 @@ function restorePreferences() {
 function setMatched(value) {
   matched = value;
   $("voiceBtn").disabled = !value || previewMode;
-if (!value) {
+  $("nextBtn").disabled = !value;
+  if (!value) {
+    stopTyping();
+    resetPartnerActivity();
     cancelVoiceRecording();
-    $("recordingIndicator").hidden = true;
-    $("chatStatus").hidden = false;
   }
   updateComposer();
   $("messageInput").disabled = !value;
@@ -323,7 +329,12 @@ function startPreview() {
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 function searching() {
+  const wasMatched = matched;
   setMatched(false);
+  if (wasMatched) {
+    $("messageInput").value = "";
+    updateComposer();
+  }
   clearMessages();
   $("chatStatus").textContent = "Recherche en cours…";
   $("chatTopic").textContent = "Recherche d’une personne compatible";
@@ -358,6 +369,7 @@ function addMessage(text, mine) {
   item.className = "bubble " + (mine ? "mine" : "theirs");
   item.textContent = text;
   appendChatItem(item, mine);
+  return item;
 }
 
 $("messages").addEventListener("scroll", () => {
@@ -462,18 +474,67 @@ function addVoiceMessage(data, mine) {
   })();
 }
 
+function renderPartnerActivity() {
+  const active = matched && !previewMode && (partnerActivity.voice || partnerActivity.typing);
+  $("partnerActivity").hidden = !active;
+  if (active) {
+    $("partnerActivityText").textContent = partnerActivity.voice
+      ? "L’autre personne enregistre un vocal…"
+      : "L’autre personne écrit…";
+  }
+}
+function setPartnerActivity(kind, active) {
+  clearTimeout(partnerActivityTimers[kind]);
+  partnerActivity[kind] = active === true;
+  if (active === true) {
+    partnerActivityTimers[kind] = setTimeout(() => {
+      partnerActivity[kind] = false;
+      renderPartnerActivity();
+    }, kind === "voice" ? 65000 : 3500);
+  }
+  renderPartnerActivity();
+}
+function resetPartnerActivity() {
+  for (const kind of ["typing", "voice"]) {
+    clearTimeout(partnerActivityTimers[kind]);
+    partnerActivity[kind] = false;
+  }
+  renderPartnerActivity();
+}
+function stopTyping() {
+  clearTimeout(typingTimer);
+  if (typingSent && socket?.connected) socket.emit("typing", false);
+  typingSent = false;
+  lastTypingSignal = 0;
+}
+function signalTyping() {
+  if (!matched || previewMode || !socket?.connected || !$("messageInput").value.trim()) {
+    stopTyping();
+    return;
+  }
+  const now = Date.now();
+  if (!typingSent || now - lastTypingSignal >= 900) {
+    socket.emit("typing", true);
+    typingSent = true;
+    lastTypingSignal = now;
+  }
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(stopTyping, 1800);
+}
 function bindVoiceEvents(connection) {
+  connection.on("partner-typing", active => {
+    if (matched && !previewMode) setPartnerActivity("typing", active);
+  });
   connection.on("partner-recording", active => {
     if (!matched || previewMode) return;
-    $("recordingIndicator").hidden = active !== true;
-    $("chatStatus").hidden = active === true;
+    setPartnerActivity("voice", active);
+    if (active) setPartnerActivity("typing", false);
   });
   connection.on("new-voice", data => {
     if (!matched || previewMode || !data?.audio) return;
     const mine = data.sender === connection.id;
     if (!mine) {
-      $("recordingIndicator").hidden = true;
-      $("chatStatus").hidden = false;
+      setPartnerActivity("voice", false);
     }
     addVoiceMessage(data, mine);
     if (!mine && canVibrate && $("messageVibration").checked) navigator.vibrate(15);
@@ -529,7 +590,7 @@ $("photoPayBtn").addEventListener("click", () => {
 });
 function connectSocket() {
   if (socket) return;
-  socket = io({ autoConnect: false });
+  socket = io({ autoConnect: false, transports: ["websocket", "polling"], tryAllTransports: true });
   bindVoiceEvents(socket);
   socket.on("connect", () => {
     if (!$("chatView").hidden && currentPrefs) {
@@ -539,10 +600,12 @@ function connectSocket() {
   });
   socket.on("online-count", count => { $("onlineCount").textContent = count; });
   socket.on("searching", () => {
-    if (!previewMode && !$("chatView").hidden) searching();
+    if (!previewMode && !$("chatView").hidden &&
+        (matched || $("chatStatus").textContent !== "Recherche en cours…")) searching();
   });
   socket.on("matched", data => {
     if (previewMode || $("chatView").hidden) return;
+    resetPartnerActivity();
     setMatched(true);
     clearMessages();
     $("chatStatus").textContent = "En ligne · discussion en direct";
@@ -552,18 +615,24 @@ function connectSocket() {
     $("messageInput").focus();
   });
   socket.on("new-message", data => {
-    if (!previewMode && !$("chatView").hidden) {
+    if (matched && !previewMode && !$("chatView").hidden) {
       const mine = data.sender === socket.id;
+      if (mine) return;
+      setPartnerActivity("typing", false);
       addMessage(data.text, mine);
       if (!mine && canVibrate && $("messageVibration").checked) navigator.vibrate(15);
     }
   });
-  socket.on("chat-reset", () => { if (!previewMode && !$("chatView").hidden) clearMessages(); });
+  socket.on("chat-reset", () => {
+    if (!previewMode && !$("chatView").hidden) {
+      if (matched) searching();
+      else clearMessages();
+    }
+  });
   socket.on("partner-left", () => {
     if (previewMode || $("chatView").hidden) return;
-    setMatched(false);
-    $("chatStatus").textContent = "Discussion terminée";
-    addSystem("La personne a quitté la discussion. Appuie sur Suivant pour continuer.");
+    searching();
+    if (socket.connected && currentPrefs) socket.emit("next-partner");
   });
     socket.on("report-received", () => {
     showLanding();
@@ -759,7 +828,11 @@ function setVoiceButton(recording) {
   button.setAttribute("aria-label", recording ? "Arrêter et envoyer le vocal" : "Enregistrer un vocal");
   button.title = recording ? "Arrêter et envoyer" : "Enregistrer un vocal";
 }
-$("messageInput").addEventListener("input", updateComposer);
+$("messageInput").addEventListener("input", () => {
+  updateComposer();
+  signalTyping();
+});
+$("messageInput").addEventListener("blur", stopTyping);
 $("messageInput").addEventListener("keydown", event => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing && window.matchMedia("(pointer: fine)").matches) {
     event.preventDefault();
@@ -780,6 +853,7 @@ $("messageForm").addEventListener("submit", event => {
   event.preventDefault();
   const text = $("messageInput").value.trim();
   if (!matched || !text) return;
+  stopTyping();
   if (previewMode) {
     addMessage(text, true);
     $("messageInput").value = "";
@@ -798,10 +872,20 @@ $("messageForm").addEventListener("submit", event => {
     }, 800);
     return;
   }
-  if (!socket?.connected) return;
-  socket.emit("send-message", text);
+  if (!socket?.connected) return toast("Connexion interrompue. Réessaie après la reconnexion.");
+  const item = addMessage(text, true);
+  item.dataset.state = "pending";
+  socket.timeout(8000).emit("send-message", text, (error, response) => {
+    if (!item.isConnected) return;
+    if (error || !response?.ok) {
+      item.dataset.state = "unconfirmed";
+      toast("L’envoi de ce message n’a pas été confirmé.");
+    } else {
+      delete item.dataset.state;
+    }
+  });
   $("messageInput").value = "";
-    updateComposer();
+  updateComposer();
   $("messageInput").focus();
 });
 $("quizBtn").addEventListener("click", () => { if (matched) socket.emit("start-quiz"); });

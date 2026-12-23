@@ -141,12 +141,12 @@
           <button class="icon-button chat-back" id="closeChatBtn" type="button" aria-label="Quitter la discussion"><svg class="icon"><use href="#i-back"/></svg></button>
           <div class="chat-heading">
             <span class="chat-avatar" aria-hidden="true"><svg class="icon"><use href="#i-person"/></svg></span>
-            <div><h2 id="chatEyebrow">Discussion anonyme</h2><p class="chat-status" aria-live="polite"><span id="chatStatus">Recherche en cours…</span><span id="recordingIndicator" hidden>Enregistre un vocal…</span></p></div>
+            <div><h2 id="chatEyebrow">Discussion anonyme</h2><p class="chat-status" aria-live="polite"><span id="chatStatus">Recherche en cours…</span></p></div>
           </div>
+          <button class="next-chat" id="nextBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span id="nextLabel">Suivant</span></button>
           <details class="chat-menu" id="chatMenu">
             <summary class="icon-button" aria-label="Options de discussion"><svg class="icon"><use href="#i-more"/></svg></summary>
             <div class="chat-actions">
-              <button class="sub-button" id="nextBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg> <span id="nextLabel">Suivant</span></button>
               <button class="sub-button" id="quizBtn" type="button"><svg class="icon"><use href="#i-spark"/></svg> Quiz</button>
               <button class="sub-button report-button" id="reportBtn" type="button"><svg class="icon"><use href="#i-flag"/></svg> Signaler</button>
             </div>
@@ -157,6 +157,10 @@
         <div class="chat-timeline">
           <div class="messages" id="messages" role="log" aria-live="polite"></div>
           <button class="new-messages" id="newMessagesBtn" type="button" hidden>Nouveaux messages ↓</button>
+        </div>
+        <div class="partner-activity" id="partnerActivity" role="status" aria-live="polite" hidden>
+          <span class="activity-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="partnerActivityText"></span>
         </div>
         <div class="quiz-panel" id="quizPanel" hidden></div>
         <p id="voiceStatus" aria-live="polite" hidden></p>
