@@ -185,13 +185,16 @@
           <span class="recording-dot" aria-hidden="true"></span>
           <span class="recording-time" id="recordingTime">0:00</span>
           <span class="recording-wave" id="recordingWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="recording-hint" id="recordingHint">Glisse à gauche pour annuler</span>
+          <button class="voice-send" id="sendVoiceBtn" type="button">Envoyer</button>
         </div>
         <p id="voiceStatus" aria-live="polite" hidden></p>
         <form class="composer" id="messageForm">
           <textarea id="messageInput" rows="1" maxlength="500" autocomplete="off" placeholder="Écris ton message…" aria-label="Ton message" disabled></textarea>
-          <button class="send-button" id="voiceBtn" type="button" aria-label="Enregistrer un vocal" title="Enregistrer un vocal" disabled><svg class="icon"><use href="#i-mic"/></svg></button>
+          <button class="send-button" id="voiceBtn" type="button" aria-label="Maintenir pour enregistrer un vocal" title="Maintiens pour enregistrer" disabled><svg class="icon"><use href="#i-mic"/></svg></button>
           <button class="send-button" id="sendBtn" type="submit" aria-label="Envoyer le message" title="Envoyer le message"><svg class="icon"><use href="#i-arrow"/></svg></button>
         </form>
+        <p class="voice-hint" id="voiceHint" hidden>Maintiens le micro pour parler · glisse à gauche pour annuler</p>
       </div>
     </section>
   </main>

@@ -11,6 +11,8 @@ let state = null;
 let socket = null;
 let currentPrefs = null;
 let matched = false;
+let chatRoomId = null;
+let voiceGesture = null;
 let voiceSession = null;
 let voiceRequest = 0;
 let voiceOpening = false;
@@ -290,6 +292,7 @@ function restorePreferences() {
 
 function setMatched(value) {
   matched = value;
+  if (!value) chatRoomId = null;
   $("voiceBtn").disabled = !value || previewMode;
   $("nextBtn").disabled = !value;
   if (!value) {
@@ -387,6 +390,7 @@ function searching() {
     updateComposer();
   }
   clearMessages();
+  $("chatStatus").classList.add("is-searching");
   $("chatStatus").textContent = "Recherche en cours…";
   $("chatTopic").textContent = "Recherche d’une personne compatible";
   addSystem("Nous cherchons une personne selon tes préférences.");
@@ -692,7 +696,9 @@ function connectSocket() {
     if (previewMode || $("chatView").hidden) return;
     resetPartnerActivity();
     setMatched(true);
+    chatRoomId = data.roomId;
     clearMessages();
+    $("chatStatus").classList.remove("is-searching");
     $("chatStatus").textContent = "En ligne · discussion en direct";
     $("chatTopic").textContent = (topics[data.topic] || "Discussion libre") +
       " · " + (data.partnerGender === "femme" ? "Une femme" : "Un homme");
@@ -718,7 +724,7 @@ function connectSocket() {
   socket.on("partner-left", () => {
     if (previewMode || $("chatView").hidden) return;
     searching();
-    if (socket.connected && currentPrefs) socket.emit("next-partner");
+    // Le serveur relance automatiquement la recherche.
   });
     socket.on("report-received", () => {
     showLanding();
@@ -906,14 +912,16 @@ $("confirmNextBtn").addEventListener("click", () => {
     return startPreview();
   }
   if (!socket?.connected || !currentPrefs) return;
+  const previousRoom = chatRoomId;
   searching();
-  socket.emit("next-partner");
+  socket.emit("next-partner", previousRoom);
 });
 function updateComposer() {
   const input = $("messageInput");
   const hasText = input.value.trim().length > 0;
   $("sendBtn").hidden = !hasText;
   $("voiceBtn").hidden = hasText && !voiceSession;
+  if ($("voiceHint")) $("voiceHint").hidden = !matched || previewMode || Boolean(voiceSession);
   input.style.height = "auto";
   if (input.scrollHeight) input.style.height = Math.min(input.scrollHeight, 112) + "px";
 }
@@ -971,7 +979,7 @@ $("messageForm").addEventListener("submit", event => {
   if (!socket?.connected) return toast("Connexion interrompue. Réessaie après la reconnexion.");
   const item = addMessage(text, true);
   item.dataset.state = "pending";
-  socket.timeout(8000).emit("send-message", text, (error, response) => {
+  socket.timeout(8000).emit("send-message", { roomId: chatRoomId, text }, (error, response) => {
     if (!item.isConnected) return;
     if (error || !response?.ok) {
       item.dataset.state = "unconfirmed";
@@ -1123,110 +1131,128 @@ function showRecordingEffects(stream, session) {
   };
 }
 
-$("cancelVoiceBtn").addEventListener("click", cancelVoiceRecording);
-
-$("voiceBtn").addEventListener("click", async () => {
-  if (!matched || previewMode || !socket?.connected) return;
-
-  if (voiceSession) {
-    if (voiceSession.recorder.state === "recording") {
-      voiceSession.recorder.stop();
-    }
+function finishVoiceRecording(cancelled = false) {
+  if (!voiceSession) {
+    voiceRequest++;
     return;
   }
+  if (cancelled) voiceSession.cancelled = true;
+  if (voiceSession.recorder.state === "recording") voiceSession.recorder.stop();
+}
+$( "cancelVoiceBtn" ).addEventListener("click", () => finishVoiceRecording(true));
+$( "sendVoiceBtn" ).addEventListener("click", () => finishVoiceRecording());
 
-  if (voiceOpening) return;
-
-  if (!navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === "undefined") {
-    toast("Le micro est indisponible dans ce navigateur.");
+async function startVoiceRecording(mode) {
+  if (!matched || !chatRoomId || previewMode || !socket?.connected || voiceOpening || voiceSession) return;
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    toast("Le micro nécessite un navigateur compatible et une connexion HTTPS.");
     return;
   }
-
   voiceOpening = true;
   const request = ++voiceRequest;
+  const roomId = chatRoomId;
   let stream;
-
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: true
-    });
-
-    if (request !== voiceRequest || !matched ||
-        !socket?.connected) {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (request !== voiceRequest || !matched || chatRoomId !== roomId || !socket?.connected) {
       stream.getTracks().forEach(track => track.stop());
       return;
     }
-
     const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]
       .find(type => MediaRecorder.isTypeSupported(type));
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : { audioBitsPerSecond: 48000 });
-
     const chunks = [];
-    const session = { recorder, cancelled: false };
+    const session = { recorder, roomId, cancelled: false, started: Date.now() };
     voiceSession = session;
-
-    recorder.ondataavailable = event => {
-      if (event.data.size) chunks.push(event.data);
-    };
-
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    recorder.onerror = () => { session.cancelled = true; toast("L’enregistrement a été interrompu."); };
     recorder.onstop = async () => {
       stream.getTracks().forEach(track => track.stop());
       clearTimeout(session.timer);
       session.stopEffects?.();
-
-      if (socket?.connected) {
-        socket.emit("voice-recording", false);
-      }
-
+      if (socket?.connected && chatRoomId === roomId) socket.emit("voice-recording", false);
       try {
-        const mimeType = recorder.mimeType ||
-          chunks[0]?.type || "audio/webm";
-
-        const blob = new Blob(chunks, { type: mimeType });
-
-        if (blob.size > 900000) {
-          toast("Le vocal est trop long. Réessaie plus court.");
-        } else if (blob.size && !session.cancelled) {
-          const audio = await blob.arrayBuffer();
-
-          if (!session.cancelled && matched &&
-              socket?.connected) {
-            socket.timeout(8000).emit("send-voice", { audio, mimeType }, (error, response) => {
-              if (error || !response?.ok) toast("Le vocal n’a pas été confirmé. Vérifie la connexion avant de réessayer.");
-            });
-          }
+        if (session.cancelled) return;
+        if (Date.now() - session.started < 250) {
+          toast("Maintiens le micro un peu plus longtemps.");
+          return;
         }
+        const type = recorder.mimeType || chunks[0]?.type || "audio/webm";
+        const blob = new Blob(chunks, { type });
+        if (!blob.size) return toast("Aucun son enregistré. Réessaie.");
+        if (blob.size > 900000) return toast("Le vocal est trop long. Réessaie plus court.");
+        const audio = await blob.arrayBuffer();
+        if (!matched || chatRoomId !== roomId || !socket?.connected) return;
+        socket.timeout(8000).emit("send-voice", { audio, mimeType: type, roomId }, (error, response) => {
+          if (error || !response?.ok) toast("Le vocal n’a pas été confirmé. Vérifie la connexion.");
+        });
       } catch {
         toast("Impossible d’envoyer le vocal.");
       } finally {
-        voiceSession = null;
+        if (voiceSession === session) voiceSession = null;
         setVoiceButton(false);
         updateComposer();
         $("voiceStatus").hidden = true;
+        $("voiceRecordingPanel").classList.remove("is-toggle", "will-cancel");
       }
     };
-
     recorder.start();
     showRecordingEffects(stream, session);
+    $("voiceRecordingPanel").classList.toggle("is-toggle", mode === "toggle");
+    $("recordingHint").textContent = mode === "toggle" ? "Enregistrement en cours" : "Glisse à gauche pour annuler";
     socket.emit("voice-recording", true);
-
     setVoiceButton(true);
-    $("voiceStatus").textContent =
-      "🔴 Enregistrement… Appuie sur ⏹️ pour envoyer.";
-    $("voiceStatus").hidden = false;
-
-    session.timer = setTimeout(() => {
-      if (recorder.state === "recording") recorder.stop();
-    }, 60000);
-
-  } catch {
+    updateComposer();
+    session.timer = setTimeout(() => finishVoiceRecording(), 60000);
+  } catch (error) {
     stream?.getTracks().forEach(track => track.stop());
     voiceSession = null;
-    toast("Impossible d’utiliser le micro.");
+    if (request === voiceRequest) toast(error?.name === "NotAllowedError" ? "Autorise le micro dans les réglages du navigateur." : "Impossible d’utiliser le micro.");
   } finally {
     voiceOpening = false;
   }
+}
+
+window.addEventListener("blur", () => {
+  voiceGesture = null;
+  cancelVoiceRecording();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    voiceGesture = null;
+    cancelVoiceRecording();
+  }
+});
+const micButton = $("voiceBtn");
+micButton.addEventListener("contextmenu", event => event.preventDefault());
+micButton.addEventListener("pointerdown", event => {
+  if (event.button !== 0 || !matched || previewMode) return;
+  event.preventDefault();
+  if (voiceSession) return finishVoiceRecording();
+  if (voiceGesture) return;
+  voiceGesture = { id: event.pointerId, x: event.clientX, cancel: false };
+  micButton.setPointerCapture(event.pointerId);
+  startVoiceRecording("hold");
+});
+micButton.addEventListener("pointermove", event => {
+  if (!voiceGesture || voiceGesture.id !== event.pointerId) return;
+  voiceGesture.cancel = event.clientX < voiceGesture.x - 65;
+  $("voiceRecordingPanel").classList.toggle("will-cancel", voiceGesture.cancel);
+  $("recordingHint").textContent = voiceGesture.cancel ? "Relâche pour annuler" : "Glisse à gauche pour annuler";
+});
+function endVoiceGesture(event, cancelled) {
+  if (!voiceGesture || voiceGesture.id !== event.pointerId) return;
+  const shouldCancel = cancelled || voiceGesture.cancel;
+  voiceGesture = null;
+  finishVoiceRecording(shouldCancel);
+}
+micButton.addEventListener("pointerup", event => endVoiceGesture(event, false));
+micButton.addEventListener("pointercancel", event => endVoiceGesture(event, true));
+micButton.addEventListener("lostpointercapture", event => endVoiceGesture(event, true));
+micButton.addEventListener("click", event => {
+  if (event.detail !== 0) return;
+  if (voiceSession) finishVoiceRecording();
+  else startVoiceRecording("toggle");
 });
 // Musique d'accueil Cas.Sn
 const welcomeMusic = new Audio("/accueil-mbalax.mp3");
