@@ -11,12 +11,13 @@ test("SasPay cible Wave Sénégal et vérifie le paiement côté serveur", async
     return { ok: true, json: async () => url.endsWith("softpay/") ? { id, status: "PENDING" } :
       { id, status: "SUCCESS", requested_amount: "250.00", currency: "XOF", flow_direction: "INBOUND" } };
   });
-  const invoice = await gateway.create("wave", { phone: "+221771234567", intent: "test-intent" });
+  const invoice = await gateway.create("wave", { phone: "+221771234567", firstName: "Awa", lastName: "Fall", email: "awa@example.com", intent: "test-intent" });
   assert.equal(invoice.token, id);
   assert.equal(invoice.url, "");
   const body = JSON.parse(calls[0].options.body);
   assert.equal(body.network, "wave_sn");
   assert.equal(body.amount, "250.00");
+  assert.deepEqual(body.customer, { phone: "+221771234567", first_name: "Awa", last_name: "Fall", email: "awa@example.com" });
   assert.equal(calls[0].options.headers["Idempotency-Key"], "test-intent");
   assert.equal((await gateway.confirm(id)).status, "completed");
   assert.match(calls[1].url, /sandbox-api.*\/verify\/$/);
