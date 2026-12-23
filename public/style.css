@@ -1288,3 +1288,21 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
   .voice-recording-panel { gap: 6px; margin-inline: 8px; padding: 9px 8px; }
   .recording-hint { max-width: 88px; }
 }
+.chat-timeline .partner-departure {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid #304354;
+  border-radius: 18px;
+  background: #18232e;
+  color: #d6e4ef;
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}

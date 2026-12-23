@@ -23,6 +23,7 @@ let lastTypingSignal = 0;
 const partnerActivity = { typing: false, voice: false };
 const partnerActivityTimers = {};
 let toastTimer;
+let departureTimer;
 let previewMode = false;
 let previewTimers = [];
 let previewReply = 0;
@@ -298,6 +299,20 @@ function clearMessages() {
   $("messages").replaceChildren($("ephemeralLabel").content.cloneNode(true));
   $("newMessagesBtn").hidden = true;
 }
+function hidePartnerDeparture() {
+  clearTimeout(departureTimer);
+  $("partnerDeparture").hidden = true;
+  $("partnerDeparture").textContent = "";
+}
+function showPartnerDeparture(gender) {
+  const message = gender === "femme" ? "Elle a quitté la discussion."
+    : gender === "homme" ? "Il a quitté la discussion."
+    : "La personne a quitté la discussion.";
+  clearTimeout(departureTimer);
+  $("partnerDeparture").textContent = message;
+  $("partnerDeparture").hidden = false;
+  departureTimer = setTimeout(hidePartnerDeparture, 5000);
+}
 function later(callback, delay) {
   const reduced = document.documentElement.classList.contains("reduce-motion");
   previewTimers.push(setTimeout(() => { if (previewMode) callback(); }, reduced ? 0 : delay));
@@ -324,6 +339,7 @@ function stopPreview() {
   $("reportBtn").hidden = false;
 }
 function startPreview() {
+  hidePartnerDeparture();
   stopWelcomeMusic();
   stopPreview();
   previewMode = true;
@@ -638,6 +654,7 @@ function bindVoiceEvents(connection) {
 }
 
 function startChat(prefs) {
+  hidePartnerDeparture();
   stopWelcomeMusic();
   stopPreview();
   currentPrefs = prefs;
@@ -651,6 +668,7 @@ function startChat(prefs) {
 
 
 function showLanding() {
+  hidePartnerDeparture();
   if ($("nextDialog")?.open) $("nextDialog").close();
   stopPreview();
   const url = new URL(window.location.href);
@@ -736,11 +754,8 @@ function connectSocket() {
   });
   socket.on("partner-left", data => {
     if (previewMode || $("chatView").hidden) return;
-    const message = data?.gender === "femme" ? "Elle a quitté la discussion."
-      : data?.gender === "homme" ? "Il a quitté la discussion."
-      : "La personne a quitté la discussion.";
-    toast(message);
     searching();
+    showPartnerDeparture(data?.gender);
     // Le serveur relance automatiquement la recherche.
   });
     socket.on("report-received", () => {

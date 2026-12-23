@@ -36,6 +36,7 @@ test("un seul vocal est affiché après plusieurs entrées en discussion", () =>
     $: id => nodes[id],
     window: { scrollTo() {} },
     stopWelcomeMusic() {},
+    hidePartnerDeparture() {},
     stopPreview() {},
     savePreferences() {},
     searching() {},
