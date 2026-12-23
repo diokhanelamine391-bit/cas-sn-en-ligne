@@ -128,10 +128,8 @@ function createScene() {
   }
   function bodyShape() {
     const s = new THREE.Shape();
-    s.moveTo(-2.58, .69); s.lineTo(2.53, .69); s.lineTo(2.59, 2.55);
-    s.quadraticCurveTo(2.58, 2.82, 2.32, 2.85);
-    s.lineTo(-2.12, 2.85); s.quadraticCurveTo(-2.34, 2.82, -2.39, 2.6);
-    s.lineTo(-2.63, 1.56); s.lineTo(-2.63, .87);
+    s.moveTo(-2.58, .69); s.lineTo(2.53, .69); s.lineTo(2.59, 1.76);
+    s.lineTo(-2.60, 1.76); s.lineTo(-2.63, 1.56); s.lineTo(-2.63, .87);
     s.quadraticCurveTo(-2.63, .69, -2.58, .69);
     const g = new THREE.ExtrudeGeometry(s, {
       depth: 1.92, bevelEnabled: true, bevelThickness: .025, bevelSize: .025, bevelSegments: 2, curveSegments: 8
@@ -143,7 +141,9 @@ function createScene() {
   const yellow = mat(0xf6b820), roof = mat(0xffc73c), blue = mat(0x155e9d);
   const cream = mat(0xeee1b7), red = mat(0xd63a39), dark = mat(0x192735);
   const rubber = mat(0x101a22), metal = mat(0xa6bec9, .4);
-  const glass = new THREE.MeshStandardMaterial({ map: windowTexture(), roughness: .28, metalness: .12 });
+  const glass = new THREE.MeshStandardMaterial({ map: windowTexture(), color: 0x8bb6c4,
+    roughness: .23, metalness: .08, transparent: true, opacity: .24,
+    depthWrite: false, side: THREE.DoubleSide });
   const paint = new THREE.MeshStandardMaterial({ map: paintTexture(), roughness: .72, side: THREE.DoubleSide });
   const bus = new THREE.Group();
   scene.add(bus);
@@ -158,8 +158,10 @@ function createScene() {
     const panel = mesh(bus, new THREE.PlaneGeometry(5.13, .90), paint, -.01, 1.20, side * 1.005);
     if (side < 0) panel.rotation.y = Math.PI;
     for (const x of windowXs) {
-      box(bus, x, 2.23, side * .99, .81, .82, .045, cream);
-      box(bus, x, 2.23, side * 1.02, .73, .73, .035, dark);
+      for (const edge of [-1, 1]) {
+        box(bus, x + edge * .415, 2.24, side * .99, .065, .96, .07, yellow);
+        box(bus, x, 2.24 + edge * .39, side * 1.005, .82, .055, .055, cream);
+      }
       const pane = mesh(bus, new THREE.PlaneGeometry(.67, .64), glass, x, 2.24, side * 1.042);
       if (side < 0) pane.rotation.y = Math.PI;
       box(bus, x + .18, 2.23, side * 1.05, .022, .66, .022, metal);
@@ -167,12 +169,16 @@ function createScene() {
     box(bus, .08, 2.69, side * .99, 4.68, .045, .045, cream);
   }
 
-  const windshield = box(bus, -2.52, 2.20, 0, .065, .81, 1.73, cream);
-  windshield.rotation.z = -.22;
-  const frontGlass = box(bus, -2.56, 2.20, 0, .045, .70, 1.58, glass);
+  const frontGlass = box(bus, -2.52, 2.22, 0, .018, .82, 1.72, glass);
   frontGlass.rotation.z = -.22;
   const centerBar = box(bus, -2.60, 2.20, 0, .035, .73, .035, cream);
   centerBar.rotation.z = -.22;
+  for (const side of [-1, 1]) {
+    rod(bus, [-2.64, 1.76, side * .94], [-2.34, 2.84, side * .94], .045, yellow);
+    rod(bus, [2.54, 1.76, side * .94], [2.40, 2.84, side * .94], .055, yellow);
+  }
+  box(bus, -2.36, 2.77, 0, .12, .14, 1.94, yellow);
+  box(bus, 2.48, 2.25, 0, .10, .95, 1.88, yellow);
   box(bus, -2.66, 1.28, 0, .10, .45, 1.89, blue);
   box(bus, -2.72, 1.25, 0, .06, .32, .93, dark);
   for (let z = -.40; z <= .41; z += .115) box(bus, -2.76, 1.25, z, .035, .27, .025, metal);
@@ -185,6 +191,55 @@ function createScene() {
     rod(bus, [-2.68, 1.91, side * .35], [-2.59, 2.20, side * .63], .014, rubber);
   }
   box(bus, 2.65, .82, 0, .14, .14, 1.95, metal);
+
+  // Les voyageurs sont construits dans leur propre repère, face à +Z.
+  function oval(parent, x, y, z, sx, sy, sz, material) {
+    const object = mesh(parent, new THREE.SphereGeometry(1, 14, 12), material, x, y, z);
+    object.scale.set(sx, sy, sz);
+    return object;
+  }
+  const skins = [mat(0x79452f), mat(0x9b6041), mat(0x643a29), mat(0xac714c)];
+  const clothes = [mat(0x2b78a6), mat(0xe5a536), mat(0x26806c), mat(0xd45d47), mat(0xe4d6ae)];
+  const hair = mat(0x211b19), seat = mat(0x704535);
+  function traveler(x, z, angle, index, driver = false) {
+    const person = new THREE.Group();
+    person.position.set(x, 0, z);
+    person.rotation.y = angle;
+    bus.add(person);
+    const skin = skins[index % skins.length];
+    const fabric = clothes[index % clothes.length];
+    box(person, 0, 1.80, -.15, .47, .45, .10, seat);
+    box(person, 0, 1.69, .02, .47, .10, .43, seat);
+    oval(person, 0, 1.99, 0, .21, .29, .15, fabric);
+    oval(person, 0, 2.23, 0, .075, .105, .075, skin);
+    oval(person, 0, 2.43, .01, .16, .205, .16, skin);
+    oval(person, 0, 2.43, .164, .045, .05, .055, skin);
+    oval(person, 0, 2.56, -.025, .165, .105, .16, hair);
+    for (const side of [-1, 1]) {
+      oval(person, side * .158, 2.42, .005, .036, .056, .035, skin);
+      oval(person, side * .065, 2.46, .151, .023, .015, .014, hair);
+      const shoulder = [side * .17, 2.12, 0];
+      const elbow = [side * .22, 1.93, .17];
+      const hand = [side * (driver ? .13 : .14), driver ? 2.01 : 1.83, driver ? .39 : .26];
+      rod(person, shoulder, elbow, .069, fabric);
+      rod(person, elbow, hand, .043, skin);
+      oval(person, ...hand, .05, .06, .05, skin);
+    }
+    if (index % 3 === 1) {
+      oval(person, 0, 2.60, -.015, .17, .07, .17, mat(0xe3a34b));
+      oval(person, 0, 2.65, -.035, .10, .08, .10, mat(0xe3a34b));
+    }
+  }
+  traveler(-2.08, .45, -Math.PI / 2, 0, true);
+  traveler(-.95, .54, 0, 1);
+  traveler(.05, .54, 0, 2);
+  traveler(1.02, .54, 0, 3);
+  traveler(1.86, -.51, Math.PI, 4);
+  traveler(.12, -.51, Math.PI, 5);
+  const steering = mesh(bus, new THREE.TorusGeometry(.19, .022, 8, 24), dark, -2.43, 2.02, .45);
+  steering.rotation.y = Math.PI / 2;
+  steering.rotation.z = .35;
+  rod(bus, [-2.43, 2.02, .45], [-2.55, 1.78, .45], .026, metal);
 
   const wheels = [];
   for (const x of [-1.64, 1.64]) {
@@ -216,6 +271,43 @@ function createScene() {
   for (let x = -2; x <= 2.01; x += .5) rod(bus, [x, 3.18, -.79], [x, 3.18, .79], .025, metal);
   box(bus, .68, 3.32, 0, 1.15, .25, 1.14, mat(0x9b6141));
   box(bus, .68, 3.46, 0, 1.13, .045, .11, cream);
+
+  // Regroupe les pièces immobiles par matériau pour alléger le rendu.
+  // Les vitres transparentes et les roues restent indépendantes.
+  function batchStatic(root) {
+    root.updateMatrixWorld(true);
+    const inverse = root.matrixWorld.clone().invert();
+    const groups = new Map();
+    root.traverse(object => {
+      if (!object.isMesh || object.material.transparent) return;
+      for (let parent = object.parent; parent && parent !== root; parent = parent.parent) {
+        if (wheels.includes(parent)) return;
+      }
+      const key = object.material;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(object);
+    });
+    for (const [material, objects] of groups) {
+      if (objects.length < 2) continue;
+      const positions = [], normals = [], uvs = [];
+      for (const object of objects) {
+        const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
+        geometry.applyMatrix4(inverse.clone().multiply(object.matrixWorld));
+        positions.push(...geometry.attributes.position.array);
+        normals.push(...geometry.attributes.normal.array);
+        uvs.push(...geometry.attributes.uv.array);
+        geometry.dispose();
+        object.removeFromParent();
+        object.geometry.dispose();
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      mesh(root, geometry, material, 0, 0, 0);
+    }
+  }
+  batchStatic(bus);
 
   const shadow = mesh(scene, new THREE.CircleGeometry(1, 40),
     new THREE.MeshBasicMaterial({ color: 0x07101a, transparent: true, opacity: .48, depthWrite: false }), 0, .015, 0);

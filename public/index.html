@@ -31,15 +31,21 @@
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="/" aria-label="Cas.Sn, accueil">
-        <span class="brand-icon"><svg class="icon"><use href="#i-chat"/></svg></span>
+        <span class="brand-icon" aria-hidden="true">
+          <svg class="brand-face" viewBox="0 0 48 48">
+            <path fill="#56bfff" d="M42 11.5 34 18C30.8 13.7 27.2 11.6 22.8 11.6c-6.9 0-12.2 5.5-12.2 12.4 0 2.8.9 5.5 2.6 7.5l-2 5.1c-.4 1 .3 1.6 1.3 1.1l5.1-2.7c1.7.8 3.4 1.3 5.4 1.3 4.6 0 8.4-2.1 11.2-6.3l8 6.6C37.7 43 31.2 47 22.7 47 10.1 47 1 37.3 1 24S10.5 1 23 1c8.2 0 14.9 3.8 19 10.5Z"/>
+          </svg>
+        </span>
         <span>Cas<span class="brand-accent">.</span>Sn</span>
         <svg class="senegal-flag brand-flag" aria-hidden="true"><use href="#flag-sn"/></svg>
       </a>
       <nav class="header-nav" aria-label="Navigation principale">
         <a href="#how">Comment ça marche</a>
-        <a href="#tarif">Tarif</a>
+        <a href="#tarif">Accès</a>
       </nav>
-      <div class="online-count"><span class="online-dot"></span><b id="onlineCount">0</b><span>en ligne</span></div>
+        <div class="online-count" title="Connexions en direct">
+          <span class="online-dot"></span><b id="onlineCount">0</b><span>en ligne</span>
+        </div>
       <button class="header-access" id="accessBtn" type="button"><svg class="icon"><use href="#i-person"/></svg><span>Mon accès</span></button>
     </div>
   </header>
@@ -48,12 +54,16 @@
     <div id="landing">
       <section class="hero layout">
         <div class="hero-intro">
+          <div class="hero-copy">
           <div class="eyebrow"><svg class="senegal-flag" aria-label="Drapeau du Sénégal"><use href="#flag-sn"/></svg><span>Le Sénégal en discussion</span></div>
           <h1>Parle à quelqu’un.<br><span>À ton rythme.</span></h1>
-          <p class="lead">Une personne au hasard, une conversation en direct. Choisis ce que tu veux partager et lance-toi en toute simplicité.</p>
+          <p class="lead">Rencontre une personne au hasard et échange par texte ou vocal, sans profil public.</p>
           <div class="hero-signals">
             <span><svg class="icon"><use href="#i-person"/></svg> Sans profil public</span>
-            <span><i class="online-dot"></i> En direct</span>
+            <span><svg class="icon"><use href="#i-chat"/></svg> Texte et vocaux</span>
+          </div>
+          <a class="hero-start" href="#setupCard">Préparer ma discussion <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <button class="sub-button welcome-sound" id="welcomeSoundBtn" type="button" hidden>Activer le son d’accueil</button>
           </div>
 
           <figure class="featured-photo">
@@ -82,12 +92,12 @@
           </div>
         </div>
 
-        <section class="setup-card" aria-labelledby="setupTitle">
+        <section class="setup-card" id="setupCard" aria-labelledby="setupTitle">
           <div class="card-heading">
             <span class="card-icon"><svg class="icon"><use href="#i-spark"/></svg></span>
             <div><p class="overline">TON ESPACE</p><h2 id="setupTitle">Prépare ta discussion</h2></div>
           </div>
-          <p class="card-description">Trois choix rapides pour trouver une personne qui te convient.</p>
+          <p class="card-description">Réponds à ces trois questions pour trouver une personne qui te convient.</p>
           <form id="setupForm">
             <fieldset>
               <legend><span class="step-number">01</span> Je suis</legend>
@@ -106,6 +116,7 @@
             </fieldset>
             <fieldset>
   <legend><span class="step-number">03</span> 👹Cas</legend>
+  <p class="choice-help">Choisis un ou plusieurs sujets.</p>
 
   <div class="choices topic-choices">
     <label><input type="checkbox" name="topic" value="business"><span>💰 Business et argent</span></label>
@@ -143,16 +154,22 @@
             <span class="chat-avatar" aria-hidden="true"><svg class="icon"><use href="#i-person"/></svg></span>
             <div><h2 id="chatEyebrow">Discussion anonyme</h2><p class="chat-status" aria-live="polite"><span id="chatStatus">Recherche en cours…</span></p></div>
           </div>
-          <button class="next-chat" id="nextBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span id="nextLabel">Suivant</span></button>
+          <button class="next-chat" id="nextBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span id="nextLabel">Suivant</span></button>
           <details class="chat-menu" id="chatMenu">
             <summary class="icon-button" aria-label="Options de discussion"><svg class="icon"><use href="#i-more"/></svg></summary>
             <div class="chat-actions">
               <button class="sub-button" id="quizBtn" type="button"><svg class="icon"><use href="#i-spark"/></svg> Quiz</button>
-              <button class="sub-button report-button" id="reportBtn" type="button"><svg class="icon"><use href="#i-flag"/></svg> Signaler</button>
+              <button class="sub-button report-button" id="reportBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg> Signaler la personne</button>
             </div>
           </details>
         </div>
         <div class="chat-meta"><span id="chatTopic">Recherche d’une personne compatible</span><span id="chatIdentity">Identité privée</span></div>
+        <template id="ephemeralLabel">
+          <div class="ephemeral-start">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>Message éphémère</span>
+          </div>
+        </template>
         <p class="preview-notice" id="previewNotice" hidden>Exemple animé. Tu peux aussi écrire un message pour essayer.</p>
         <div class="chat-timeline">
           <div class="messages" id="messages" role="log" aria-live="polite"></div>
@@ -163,6 +180,12 @@
           <span id="partnerActivityText"></span>
         </div>
         <div class="quiz-panel" id="quizPanel" hidden></div>
+        <div class="voice-recording-panel" id="voiceRecordingPanel" hidden>
+          <button class="voice-cancel" id="cancelVoiceBtn" type="button">Annuler</button>
+          <span class="recording-dot" aria-hidden="true"></span>
+          <span class="recording-time" id="recordingTime">0:00</span>
+          <span class="recording-wave" id="recordingWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
         <p id="voiceStatus" aria-live="polite" hidden></p>
         <form class="composer" id="messageForm">
           <textarea id="messageInput" rows="1" maxlength="500" autocomplete="off" placeholder="Écris ton message…" aria-label="Ton message" disabled></textarea>
@@ -180,9 +203,18 @@
 </p>
   </footer>
 
+  <dialog id="nextDialog" aria-labelledby="nextDialogTitle" aria-describedby="nextDialogCopy">
+    <div class="dialog-header"><div><p class="overline">DISCUSSION</p><h2 id="nextDialogTitle">Passer au suivant ?</h2></div><button class="icon-button" type="button" data-close="nextDialog" aria-label="Fermer"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <p class="dialog-copy" id="nextDialogCopy">La discussion actuelle va se terminer. Es-tu sûr de vouloir chercher une autre personne ?</p>
+    <div class="next-dialog-actions">
+      <button class="sub-button" type="button" data-close="nextDialog" autofocus>Rester</button>
+      <button class="primary-button" type="button" id="confirmNextBtn">Oui, suivant</button>
+    </div>
+  </dialog>
+
   <dialog id="paymentDialog">
     <div class="dialog-header"><div><p class="overline">ACCÈS CAS.SN</p><h2>Activer les discussions</h2></div><button class="icon-button" data-close="paymentDialog" aria-label="Fermer"><svg class="icon"><use href="#i-close"/></svg></button></div>
-    <p class="dialog-copy">150 F CFA pour 72 heures d’accès. Choisis ton moyen de paiement.</p>
+    <p class="dialog-copy">250 F CFA pour 72 heures d’accès. Choisis ton moyen de paiement.</p>
     <p class="mode-notice" id="modeNotice" hidden></p>
     <form id="paymentForm">
       <div class="payment-choices">
@@ -193,7 +225,7 @@
     </form>
     <section class="wave-manual-panel" id="waveManualPanel" hidden>
       <a class="primary-button" id="waveOpen" href="#" target="_blank" rel="noopener noreferrer">
-        <span>Ouvrir Wave · 150 F</span><svg class="icon"><use href="#i-arrow"/></svg>
+        <span>Ouvrir Wave · 250 F</span><svg class="icon"><use href="#i-arrow"/></svg>
       </a>
       <p class="wave-instructions" id="waveInstructions">Le lien ouvre Wave pour Joks Bussiness. Vérifie le nom et le montant avant de payer, puis saisis ici la référence de transaction.</p>
       <form class="restore-form" id="waveRequestForm">
@@ -224,8 +256,9 @@
     </form>
     <p class="inline-error" id="restoreError" role="alert" hidden></p>
     <div class="display-options">
-      <strong>Affichage et vibrations</strong>
+      <strong>Affichage et notifications</strong>
       <label><input id="reduceMotion" type="checkbox"> Réduire les animations</label>
+      <label><input id="messageSound" type="checkbox" checked> Son des nouveaux messages</label>
       <label><input id="messageVibration" type="checkbox"> Vibrer à la réception sur mobile</label>
       <small id="vibrationNote">Désactivé par défaut.</small>
     </div>
@@ -234,10 +267,11 @@
   <dialog id="reportDialog">
     <div class="dialog-header"><div><p class="overline">DISCUSSION</p><h2>Signaler la personne</h2></div><button class="icon-button" data-close="reportDialog" aria-label="Fermer"><svg class="icon"><use href="#i-close"/></svg></button></div>
     <p class="dialog-copy">Indique brièvement la raison. La discussion sera terminée.</p>
+    <p class="mode-notice" id="reportPreviewNotice" hidden>Aperçu uniquement. Aucun signalement réel ne sera envoyé.</p>
     <form id="reportForm" class="restore-form">
       <label for="reportReason">Raison du signalement</label>
       <input id="reportReason" maxlength="120" required placeholder="Ex. propos blessants">
-      <button class="primary-button" type="submit"><span>Envoyer le signalement</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+      <button class="primary-button" type="submit"><span id="reportSubmitLabel">Envoyer le signalement</span><svg class="icon"><use href="#i-arrow"/></svg></button>
     </form>
   </dialog>
 

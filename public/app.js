@@ -23,6 +23,7 @@ let toastTimer;
 let previewMode = false;
 let previewTimers = [];
 let previewReply = 0;
+let previewConversationIndex = 0;
 const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 function readSetting(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -54,6 +55,49 @@ $("messageVibration").addEventListener("change", event => {
   writeSetting("cas_vibration", event.target.checked);
 });
 
+$("messageSound").checked = readSetting("cas_message_sound") !== "false";
+let messageAudioContext = null;
+let lastMessageSound = 0;
+function unlockMessageSound() {
+  if (!$("messageSound").checked) return;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  try {
+    if (!messageAudioContext) messageAudioContext = new AudioContextClass();
+    if (messageAudioContext.state === "suspended") messageAudioContext.resume().catch(() => {});
+  } catch {}
+}
+function playMessageSound() {
+  if (!$("messageSound").checked || messageAudioContext?.state !== "running") return;
+  const now = Date.now();
+  if (now - lastMessageSound < 700) return;
+  lastMessageSound = now;
+  const context = messageAudioContext;
+  try {
+    [660, 880].forEach((frequency, index) => {
+      const start = context.currentTime + index * 0.075;
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      tone.type = "sine";
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.035, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.085);
+      tone.connect(gain);
+      gain.connect(context.destination);
+      tone.onended = () => { tone.disconnect(); gain.disconnect(); };
+      tone.start(start);
+      tone.stop(start + 0.09);
+    });
+  } catch {}
+}
+document.addEventListener("click", unlockMessageSound, true);
+document.addEventListener("keydown", unlockMessageSound, true);
+$("messageSound").addEventListener("change", event => {
+  writeSetting("cas_message_sound", event.target.checked);
+  if (event.target.checked) unlockMessageSound();
+});
+
 function toast(message) {
   $("toast").textContent = message;
   $("toast").classList.add("show");
@@ -79,19 +123,19 @@ function updateState(data) {
   const freeAccess = state.mode === "free";
   const priceStrip = $("tarif");
   priceStrip.querySelector(".wave-logo-chip").style.display = freeAccess ? "none" : "";
-  priceStrip.querySelector("strong").innerHTML = freeAccess ? "Accès gratuit" : "150 F CFA <span>/ 3 jours</span>";
+  priceStrip.querySelector("strong").innerHTML = freeAccess ? "Accès gratuit" : "250 F CFA <span>/ 3 jours</span>";
   priceStrip.querySelector("small").textContent = freeAccess
     ? "Discussions ouvertes temporairement" : "Un accès de 72 heures aux discussions";
   $("accessHowCopy").textContent = freeAccess
     ? "L’accès aux discussions est gratuit temporairement."
-    : "150 F CFA donnent accès aux discussions pendant 72 heures.";
+    : "250 F CFA donnent accès aux discussions pendant 72 heures.";
   $("continueBtn").querySelector("span").textContent = state.access.active ? "Chercher une personne" : "Continuer";
   $("photoPayBtn").querySelector("span").textContent = state.access.active ? "Voir mon accès" : state.mode === "free" ? "Choisir mes préférences" : "Payer avec Wave";
   $("formNote").querySelector("span").textContent = state.access.active
     ? "Ton accès est actif"
     : state.mode === "free" ? "Accès gratuit temporaire"
-      : state.mode === "sandbox" ? "150 F CFA / 3 jours · test PayDunya"
-        : "150 F CFA pour 3 jours d’accès";
+      : state.mode === "sandbox" ? "250 F CFA / 3 jours · test PayDunya"
+        : "250 F CFA pour 3 jours d’accès";
   $("accessStatus").textContent = state.access.active
     ? "Accès actif jusqu’au " + new Date(state.access.validUntil).toLocaleString("fr-FR", {
       dateStyle: "medium", timeStyle: "short"
@@ -268,7 +312,7 @@ function clearMessages() {
     }
   });
 
-  $("messages").replaceChildren();
+  $("messages").replaceChildren($("ephemeralLabel").content.cloneNode(true));
   $("newMessagesBtn").hidden = true;
 }
 function later(callback, delay) {
@@ -276,20 +320,18 @@ function later(callback, delay) {
   previewTimers.push(setTimeout(() => { if (previewMode) callback(); }, reduced ? 0 : delay));
 }
 function showTyping() {
-  const item = document.createElement("div");
-  item.className = "system-message typing-indicator";
-  item.id = "previewTyping";
-  item.textContent = "L’autre personne écrit…";
-  appendChatItem(item);
+  setPartnerActivity("typing", true);
 }
 function previewIncoming(text) {
-  $("previewTyping")?.remove();
+  resetPartnerActivity();
   addMessage(text, false);
+  playMessageSound();
   if (canVibrate && $("messageVibration").checked) navigator.vibrate(15);
 }
 function stopPreview() {
   previewTimers.forEach(clearTimeout);
   previewTimers = [];
+  resetPartnerActivity();
   previewMode = false;
   previewReply = 0;
   $("chatEyebrow").textContent = "Discussion anonyme";
@@ -310,18 +352,26 @@ function startPreview() {
   $("chatTopic").textContent = "Conversation simulée";
   $("chatIdentity").textContent = "Sans paiement";
   $("previewNotice").hidden = false;
-  $("nextLabel").textContent = "Rejouer";
+  $("nextLabel").textContent = "Suivant";
   $("quizBtn").hidden = true;
-  $("reportBtn").hidden = true;
+  $("reportBtn").hidden = false;
   setMatched(true);
   $("messageInput").disabled = true;
   $("sendBtn").disabled = true;
   clearMessages();
-  addMessage("Salut 👋", false);
-  later(() => addMessage("Salut ! Ça va ?", true), 650);
+  const previews = [
+    ["Salut 👋", "Salut ! Ça va ?", "Oui, merci ! Tu passes une bonne journée ?", "Oui, je suis à Dakar aujourd’hui 😊"],
+    ["Bonjour 😊", "Salut ! Ravi de discuter avec toi.", "Quel sujet t’intéresse aujourd’hui ?", "J’aimerais parler de projets 🤝"],
+    ["Coucou 👋", "Salut, comment vas-tu ?", "Ça va bien ! Tu écoutes de la musique ?", "Oui, j’aime le mbalax 🎶"]
+  ];
+  const [greeting, answer, reply, lastMessage] = previews[previewConversationIndex % previews.length];
+  addMessage(greeting, false);
+  later(() => addMessage(answer, true), 650);
   later(showTyping, 1200);
-  later(() => previewIncoming("Oui, merci ! Tu passes une bonne journée ?"), 1900);
-  later(() => addMessage("Oui, je suis à Dakar aujourd’hui 😊", true), 2550);
+  later(() => previewIncoming(reply), 1900);
+  later(() => addMessage(lastMessage, true), 2550);
+  later(() => setPartnerActivity("voice", true), 3300);
+  later(resetPartnerActivity, 5100);
   later(() => {
     $("messageInput").disabled = false;
     $("sendBtn").disabled = false;
@@ -329,6 +379,7 @@ function startPreview() {
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 function searching() {
+  if ($("nextDialog")?.open) $("nextDialog").close();
   const wasMatched = matched;
   setMatched(false);
   if (wasMatched) {
@@ -417,6 +468,14 @@ function addVoiceMessage(data, mine) {
   const time = document.createElement("span");
   time.className = "voice-time";
   time.textContent = "0:00";
+  const speed = document.createElement("button");
+  speed.type = "button";
+  speed.className = "voice-speed";
+  speed.textContent = "1×";
+  speed.setAttribute("aria-label", "Vitesse de lecture : 1 fois");
+  const speeds = [1, 1.5, 2];
+  let speedIndex = 0;
+  let finishTimer;
   const audio = document.createElement("audio");
   audio.preload = "metadata";
   audio.hidden = true;
@@ -436,19 +495,35 @@ function addVoiceMessage(data, mine) {
   }
   play.addEventListener("click", async () => {
     if (!audio.paused) return audio.pause();
+    clearTimeout(finishTimer);
+    bubble.classList.remove("is-finished");
     document.querySelectorAll(".voice-player audio").forEach(other => {
       if (other !== audio) other.pause();
     });
     try { await audio.play(); } catch { toast("Impossible de lire ce vocal."); }
+  });
+  speed.addEventListener("click", () => {
+    speedIndex = (speedIndex + 1) % speeds.length;
+    audio.playbackRate = speeds[speedIndex];
+    speed.textContent = String(speeds[speedIndex]).replace(".", ",") + "×";
+    speed.setAttribute("aria-label", "Vitesse de lecture : " + speeds[speedIndex] + " fois");
   });
   seek.addEventListener("input", () => {
     if (duration()) audio.currentTime = Number(seek.value) / 1000 * duration();
     refresh();
   });
   ["loadedmetadata", "timeupdate", "play", "pause"].forEach(name => audio.addEventListener(name, refresh));
-  audio.addEventListener("ended", () => { audio.currentTime = 0; refresh(); });
+  audio.addEventListener("play", () => bubble.classList.add("is-playing"));
+  audio.addEventListener("pause", () => bubble.classList.remove("is-playing"));
+  audio.addEventListener("ended", () => {
+    audio.currentTime = 0;
+    refresh();
+    bubble.classList.remove("is-playing");
+    bubble.classList.add("is-finished");
+    finishTimer = setTimeout(() => bubble.classList.remove("is-finished"), 650);
+  });
   body.append(wave, time);
-  player.append(play, body, audio);
+  player.append(play, body, speed, audio);
   bubble.append(player);
   appendChatItem(bubble, mine);
 
@@ -475,15 +550,21 @@ function addVoiceMessage(data, mine) {
 }
 
 function renderPartnerActivity() {
-  const active = matched && !previewMode && (partnerActivity.voice || partnerActivity.typing);
+  const active = matched && (partnerActivity.voice || partnerActivity.typing);
   $("partnerActivity").hidden = !active;
   if (active) {
+    $("partnerActivity").dataset.kind = partnerActivity.voice ? "voice" : "typing";
     $("partnerActivityText").textContent = partnerActivity.voice
       ? "L’autre personne enregistre un vocal…"
       : "L’autre personne écrit…";
   }
 }
 function setPartnerActivity(kind, active) {
+  if (active === true) {
+    const other = kind === "voice" ? "typing" : "voice";
+    clearTimeout(partnerActivityTimers[other]);
+    partnerActivity[other] = false;
+  }
   clearTimeout(partnerActivityTimers[kind]);
   partnerActivity[kind] = active === true;
   if (active === true) {
@@ -535,6 +616,7 @@ function bindVoiceEvents(connection) {
     const mine = data.sender === connection.id;
     if (!mine) {
       setPartnerActivity("voice", false);
+      playMessageSound();
     }
     addVoiceMessage(data, mine);
     if (!mine && canVibrate && $("messageVibration").checked) navigator.vibrate(15);
@@ -555,6 +637,7 @@ function startChat(prefs) {
 
 
 function showLanding() {
+  if ($("nextDialog")?.open) $("nextDialog").close();
   stopPreview();
   const url = new URL(window.location.href);
   if (url.searchParams.has("preview")) {
@@ -598,7 +681,9 @@ function connectSocket() {
       socket.emit("find-partner", currentPrefs);
     }
   });
-  socket.on("online-count", count => { $("onlineCount").textContent = count; });
+  socket.on("online-count", count => {
+    if (Number.isSafeInteger(count) && count >= 0) $("onlineCount").textContent = count;
+  });
   socket.on("searching", () => {
     if (!previewMode && !$("chatView").hidden &&
         (matched || $("chatStatus").textContent !== "Recherche en cours…")) searching();
@@ -620,6 +705,7 @@ function connectSocket() {
       if (mine) return;
       setPartnerActivity("typing", false);
       addMessage(data.text, mine);
+      playMessageSound();
       if (!mine && canVibrate && $("messageVibration").checked) navigator.vibrate(15);
     }
   });
@@ -666,6 +752,7 @@ function connectSocket() {
   });
   socket.on("preferences-error", () => { showLanding(); toast("Vérifie tes préférences."); });
   socket.on("disconnect", () => {
+    $("onlineCount").textContent = "—";
     if (!previewMode && !$("chatView").hidden) {
       setMatched(false);
       $("chatStatus").textContent = "Reconnexion…";
@@ -808,7 +895,16 @@ $("closeChatBtn").addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
 $("nextBtn").addEventListener("click", () => {
-  if (previewMode) return startPreview();
+  if (!matched || $("nextDialog").open) return;
+  $("nextDialog").showModal();
+});
+$("confirmNextBtn").addEventListener("click", () => {
+  $("nextDialog").close();
+  if (!matched) return;
+  if (previewMode) {
+    previewConversationIndex++;
+    return startPreview();
+  }
   if (!socket?.connected || !currentPrefs) return;
   searching();
   socket.emit("next-partner");
@@ -892,12 +988,19 @@ $("quizBtn").addEventListener("click", () => { if (matched) socket.emit("start-q
 $("reportBtn").addEventListener("click", () => {
   if (!matched) return;
   $("reportReason").value = "";
+  $("reportPreviewNotice").hidden = !previewMode;
+  $("reportSubmitLabel").textContent = previewMode ? "Tester le signalement" : "Envoyer le signalement";
   $("reportDialog").showModal();
 });
 $("reportForm").addEventListener("submit", event => {
   event.preventDefault();
   const reason = $("reportReason").value.trim();
   if (!reason || !matched) return;
+  if (previewMode) {
+    $("reportDialog").close();
+    return toast("Test terminé. Aucun signalement réel n’a été envoyé.");
+  }
+  if (!socket?.connected) return toast("Connexion interrompue. Réessaie après la reconnexion.");
   socket.emit("report-partner", reason);
   $("reportDialog").close();
 });
@@ -977,6 +1080,51 @@ function cancelVoiceRecording() {
   }
 }
 
+function showRecordingEffects(stream, session) {
+  const panel = $("voiceRecordingPanel");
+  const bars = Array.from($("recordingWave").children);
+  const started = Date.now();
+  panel.hidden = false;
+  $("recordingTime").textContent = "0:00";
+  let context, analyser, source, frame;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  try {
+    if (AudioContextClass) {
+      context = new AudioContextClass();
+      analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      source = context.createMediaStreamSource(stream);
+      source.connect(analyser);
+      if (context.state === "suspended") context.resume().catch(() => {});
+    }
+  } catch {}
+  const samples = analyser ? new Uint8Array(analyser.fftSize) : null;
+  panel.classList.toggle("has-levels", Boolean(analyser));
+  function draw() {
+    $("recordingTime").textContent = formatVoiceTime((Date.now() - started) / 1000);
+    if (analyser && samples) {
+      analyser.getByteTimeDomainData(samples);
+      bars.forEach((bar, index) => {
+        const offset = Math.floor(index * samples.length / bars.length);
+        const level = Math.abs(samples[offset] - 128) / 128;
+        bar.style.height = (5 + Math.min(23, level * 90)) + "px";
+      });
+    }
+    frame = requestAnimationFrame(draw);
+  }
+  frame = requestAnimationFrame(draw);
+  session.stopEffects = () => {
+    cancelAnimationFrame(frame);
+    source?.disconnect();
+    if (context && context.state !== "closed") context.close().catch(() => {});
+    panel.hidden = true;
+    panel.classList.remove("has-levels");
+    bars.forEach(bar => { bar.style.height = ""; });
+  };
+}
+
+$("cancelVoiceBtn").addEventListener("click", cancelVoiceRecording);
+
 $("voiceBtn").addEventListener("click", async () => {
   if (!matched || previewMode || !socket?.connected) return;
 
@@ -1025,6 +1173,7 @@ $("voiceBtn").addEventListener("click", async () => {
     recorder.onstop = async () => {
       stream.getTracks().forEach(track => track.stop());
       clearTimeout(session.timer);
+      session.stopEffects?.();
 
       if (socket?.connected) {
         socket.emit("voice-recording", false);
@@ -1043,7 +1192,9 @@ $("voiceBtn").addEventListener("click", async () => {
 
           if (!session.cancelled && matched &&
               socket?.connected) {
-            socket.emit("send-voice", { audio, mimeType });
+            socket.timeout(8000).emit("send-voice", { audio, mimeType }, (error, response) => {
+              if (error || !response?.ok) toast("Le vocal n’a pas été confirmé. Vérifie la connexion avant de réessayer.");
+            });
           }
         }
       } catch {
@@ -1057,6 +1208,7 @@ $("voiceBtn").addEventListener("click", async () => {
     };
 
     recorder.start();
+    showRecordingEffects(stream, session);
     socket.emit("voice-recording", true);
 
     setVoiceButton(true);
@@ -1078,27 +1230,46 @@ $("voiceBtn").addEventListener("click", async () => {
 });
 // Musique d'accueil Cas.Sn
 const welcomeMusic = new Audio("/accueil-mbalax.mp3");
-welcomeMusic.loop = true;
+welcomeMusic.loop = false;
 welcomeMusic.volume = 1;
 
 let welcomeMusicFinished = false;
+let welcomeMusicPlaying = false;
 
 function startWelcomeMusic() {
   if (welcomeMusicFinished || $("landing").hidden) return;
-
-  welcomeMusic.play().catch(() => {});
+  welcomeMusicPlaying = true;
+  $("welcomeSoundBtn").hidden = false;
+  $("welcomeSoundBtn").textContent = "Couper le son d’accueil";
+  welcomeMusic.play().then(() => {
+    if (welcomeMusicFinished) welcomeMusic.pause();
+  }).catch(() => {
+    if (welcomeMusicFinished) return;
+    welcomeMusicPlaying = false;
+    $("welcomeSoundBtn").hidden = false;
+    $("welcomeSoundBtn").textContent = "Activer le son d’accueil";
+  });
 }
 
 function stopWelcomeMusic() {
   welcomeMusicFinished = true;
+  welcomeMusicPlaying = false;
   welcomeMusic.pause();
   welcomeMusic.currentTime = 0;
-
-  document.removeEventListener("click", startWelcomeMusic, true);
-  document.removeEventListener("keydown", startWelcomeMusic, true);
+  $("welcomeSoundBtn").hidden = true;
+  document.removeEventListener("click", stopWelcomeOnClick, true);
 }
 
-document.addEventListener("click", startWelcomeMusic, true);
-document.addEventListener("keydown", startWelcomeMusic, true);
+function stopWelcomeOnClick(event) {
+  if (!$("welcomeSoundBtn").contains(event.target)) stopWelcomeMusic();
+}
+
+$("welcomeSoundBtn").addEventListener("click", () => {
+  if (welcomeMusicPlaying) stopWelcomeMusic();
+  else startWelcomeMusic();
+});
+welcomeMusic.addEventListener("ended", stopWelcomeMusic);
+welcomeMusic.addEventListener("error", stopWelcomeMusic);
+document.addEventListener("click", stopWelcomeOnClick, true);
 
 startWelcomeMusic();
