@@ -44,3 +44,12 @@ test("un montant incorrect ne donne aucun accès", async () => {
 test("une clé de test ne permet pas le mode réel", () => {
   assert.throws(() => readConfig({ PAYMENT_MODE: "saspay-live", SASPAY_SECRET_KEY: "sk_test_example", PUBLIC_URL: "https://example.com" }));
 });
+
+test("une adresse SasPay mal configurée utilise le lien officiel du slug", async () => {
+  const gateway = makeSasPay({ mode: "saspay-live", sasKey: "sk_live_example", publicUrl: "https://example.com" }, async () => ({
+    ok: true, json: async () => ({ id, slug: "abc_123==", checkout_url: "http://localhost:8000/checkout/abc_123==" })
+  }));
+  const result = await gateway.create("wave", { phone: "+221771234567", firstName: "Awa", lastName: "Fall", email: "awa@example.com" });
+  assert.equal(new URL(result.url).hostname, "pay.saspay.me");
+  assert.equal(result.token, "checkout:" + id);
+});
