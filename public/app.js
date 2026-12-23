@@ -1321,10 +1321,12 @@ function stopWelcomeMusic() {
   welcomeMusic.pause();
   welcomeMusic.currentTime = 0;
   $("welcomeSoundBtn").hidden = true;
-  document.removeEventListener("click", stopWelcomeOnClick, true);
+  document.removeEventListener("pointerdown", stopWelcomeOnInteraction, true);
+  document.removeEventListener("keydown", stopWelcomeOnInteraction, true);
+  document.removeEventListener("click", stopWelcomeOnInteraction, true);
 }
 
-function stopWelcomeOnClick(event) {
+function stopWelcomeOnInteraction(event) {
   if (!$("welcomeSoundBtn").contains(event.target)) stopWelcomeMusic();
 }
 
@@ -1334,7 +1336,9 @@ $("welcomeSoundBtn").addEventListener("click", () => {
 });
 welcomeMusic.addEventListener("ended", stopWelcomeMusic);
 welcomeMusic.addEventListener("error", stopWelcomeMusic);
-document.addEventListener("click", stopWelcomeOnClick, true);
+document.addEventListener("pointerdown", stopWelcomeOnInteraction, true);
+document.addEventListener("keydown", stopWelcomeOnInteraction, true);
+document.addEventListener("click", stopWelcomeOnInteraction, true);
 
 startWelcomeMusic();
 
