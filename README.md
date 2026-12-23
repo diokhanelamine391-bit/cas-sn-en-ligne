@@ -22,7 +22,7 @@ Pour arrêter le serveur, reviens au terminal et appuie sur Ctrl+C.
 ## Discussion
 
 - Choisis ton profil, la personne recherchée et le thème, puis continue.
-- L’accès coûte 150 F CFA pour 72 heures. Après activation, la recherche commence avec tes préférences.
+- L’accès coûte 250 F CFA pour 72 heures. Après activation, la recherche commence avec tes préférences.
 - Les messages personnels apparaissent à droite et ceux du partenaire à gauche, sans heure affichée.
 - Les boutons **Suivant**, **Quiz** et **Signaler** sont disponibles en discussion.
 - **Voir les messages en aperçu** ouvre une conversation simulée sans paiement.
@@ -30,7 +30,7 @@ Pour arrêter le serveur, reviens au terminal et appuie sur Ctrl+C.
 
 ## Wave
 
-Par défaut, le site utilise le lien Wave fourni pour 150 F CFA. Le bouton ouvre la page Wave dans un nouvel onglet. Avant de mettre le site en ligne, vérifie que Wave affiche bien **Joks Bussiness** et **150 F CFA**.
+Par défaut, le site utilise le lien Wave fourni pour 250 F CFA. Le bouton ouvre la page Wave dans un nouvel onglet. Avant de mettre le site en ligne, vérifie que Wave affiche bien **Joks Bussiness** et **250 F CFA**.
 
 Après le paiement, la personne revient sur Cas.Sn et envoie sa référence de transaction. La demande reste en attente jusqu’à la vérification par le responsable dans Wave Business. Le lien seul ne transmet pas au site une confirmation automatique.
 
@@ -87,3 +87,22 @@ Pour lancer les tests.
 ~~~powershell
 npm.cmd test
 ~~~
+
+
+## Sécurité du site
+
+- Les requêtes et connexions provenant d’autres sites sont refusées.
+- Les tentatives de récupération, créations de sessions et événements de discussion sont limités.
+- Les cookies de session sont protégés par HttpOnly et SameSite. HTTPS active aussi le cookie Secure et HSTS.
+- Les pages utilisent une politique de sécurité du contenu et refusent l’affichage dans une iframe.
+- Les codes de récupération donnent accès au compte. Ne les partagez jamais.
+
+### Hébergement public
+
+Définissez PUBLIC_URL sur l’adresse HTTPS exacte du site, par exemple https://cassnconnect.com. Sur Render, RENDER_EXTERNAL_URL est utilisé si PUBLIC_URL est absent. Après changement de domaine, mettez PUBLIC_URL à jour.
+
+Si le site est derrière un proxy de confiance, configurez TRUST_PROXY_HOPS avec le nombre de relais réellement présents. La valeur par défaut est 0. N’activez cette option que si le serveur est inaccessible directement et que le proxy contrôle les en-têtes transmis. Sinon un client pourrait falsifier son adresse et contourner les limites. Sans cette configuration, plusieurs visiteurs derrière le même relais partagent les limites.
+
+Les limites sont conservées en mémoire sur une seule instance. Pour plusieurs instances, utilisez un stockage partagé et une protection réseau contre les attaques volumétriques. Prévoyez aussi des sauvegardes privées de la base, des mises à jour régulières et une modération humaine. Les signalements restent vulnérables à la création de fausses identités.
+
+Lancez npm test pour vérifier les tests automatisés.

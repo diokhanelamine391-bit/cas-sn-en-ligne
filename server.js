@@ -6,6 +6,7 @@ const { Server } = require("socket.io");
 const { readConfig, PRICE, DURATION_MS } = require("./lib/config");
 const { openStore } = require("./lib/store");
 const { preferences, compatible, sharedTopic } = require("./lib/matching");
+const { createLimiter, allowedOrigin, securityHeaders } = require("./lib/security");
 const { makePayDunya, refreshPayment, CHANNELS } = require("./lib/payments");
 
 const QUESTIONS = [
@@ -26,12 +27,46 @@ function createCasServer(config, options = {}) {
   const paydunyaEnabled = ["sandbox", "live"].includes(config.mode) || Boolean(config.orangeEnabled);
   const app = express();
   const server = http.createServer(app);
-  const io = new Server(server);
+  // Les vocaux de 900 Ko peuvent être encodés en base64 en mode polling.
+  const limiter = createLimiter();
+  // N’utiliser les adresses transmises que derrière un proxy de confiance configuré.
+  function clientAddress(req) {
+    const hops = config.proxyHops || 0;
+    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",").map(s => s.trim()).filter(Boolean);
+    return hops && forwarded.length ? forwarded[Math.max(0, forwarded.length - hops)] : req.socket.remoteAddress;
+  }
+  const io = new Server(server, {
+    maxHttpBufferSize: 1_250_000,
+    allowRequest(req, callback) {
+      const ok = allowedOrigin(req.headers.origin, config.publicUrl) &&
+        req.headers["sec-fetch-site"] !== "cross-site" &&
+        limiter.take("handshake:" + clientAddress(req), 120, 60000);
+      callback(null, ok);
+    }
+  });
   const waiting = new Map();
   const rooms = new Map();
   const creating = new Set();
 
   app.disable("x-powered-by");
+  app.use(securityHeaders(config.publicUrl));
+  app.use("/api", (req, res, next) => {
+    if (req.headers["sec-fetch-site"] === "cross-site" ||
+        !allowedOrigin(req.headers.origin, config.publicUrl)) {
+      return res.status(403).json({ error: "Origine refusée." });
+    }
+    const ip = clientAddress(req);
+    if (!limiter.take("api:" + ip, 600, 60000)) {
+      res.setHeader("Retry-After", "60");
+      return res.status(429).json({ error: "Trop de demandes. Réessaie dans une minute." });
+    }
+    if (req.path === "/access/restore" && !limiter.take("restore:" + ip, 10, 900000)) {
+      res.setHeader("Retry-After", "900");
+      return res.status(429).json({ error: "Trop de tentatives. Réessaie plus tard." });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   app.use(express.json({ limit: "32kb" }));
   app.use(express.urlencoded({ extended: true, limit: "32kb" }));
 
@@ -81,6 +116,9 @@ function createCasServer(config, options = {}) {
   app.use("/api", (req, res, next) => {
     let visitor = store.getVisitor(sessionId(req.headers.cookie));
     if (!visitor) {
+      if (!limiter.take("new-visitor:" + clientAddress(req), 60, 600000)) {
+        return res.status(429).json({ error: "Trop de nouvelles sessions. Réessaie plus tard." });
+      }
       visitor = store.createVisitor();
       setSession(res, visitor.id);
     }
@@ -88,7 +126,7 @@ function createCasServer(config, options = {}) {
     next();
   });
   app.get("/api/bootstrap", (req, res) => res.json(bootstrap(req.visitor.id)));
-  app.get("/api/status", (_req, res) => res.json({ online: io.engine.clientsCount }));
+  app.get("/api/status", (_req, res) => res.json({ online: io.sockets.sockets.size }));
   app.post("/api/access/restore", (req, res) => {
     const code = typeof req.body?.code === "string" ? req.body.code.replace(/[\s-]/g, "").toUpperCase() : "";
     const visitor = code ? store.findRecovery(code) : null;
@@ -161,6 +199,9 @@ function createCasServer(config, options = {}) {
   app.use("/vendor/three", express.static(path.join(__dirname, "node_modules", "three", "build")));
   app.use(express.static(path.join(__dirname, "public")));
   app.use((error, _req, res, _next) => {
+    if (error.type === "entity.parse.failed" || error.type === "entity.too.large") {
+      return res.status(error.type === "entity.too.large" ? 413 : 400).json({ error: "Demande invalide." });
+    }
     console.error("Demande Cas.Sn interrompue :", error.message);
     res.status(503).json({ error: "La demande n’a pas abouti. Réessaie dans un instant." });
   });
@@ -222,14 +263,31 @@ function createCasServer(config, options = {}) {
     waiting.set(socket.id, prefs);
     socket.emit("searching");
   }
-  function online() { io.emit("online-count", io.engine.clientsCount); }
+  function online() { io.emit("online-count", io.sockets.sockets.size); }
   io.on("connection", socket => {
     online();
+    // Limite globale par connexion, y compris les indicateurs de saisie.
+    socket.use((_packet, next) => {
+      if (limiter.take("events:" + socket.id, 160, 10000)) next();
+    });
+    const limits = new Map();
+    function allowed(kind, capacity, perSecond) {
+      const now = Date.now();
+      const bucket = limits.get(kind) || { tokens: capacity, at: now };
+      bucket.tokens = Math.min(capacity, bucket.tokens + (now - bucket.at) * perSecond / 1000);
+      bucket.at = now;
+      const ok = bucket.tokens >= 1;
+      if (ok) bucket.tokens--;
+      limits.set(kind, bucket);
+      return ok;
+    }
     socket.on("find-partner", raw => {
+      if (!allowed("search", 5, 2)) return;
       leave(socket);
       match(socket, raw);
     });
     socket.on("next-partner", () => {
+      if (!allowed("search", 5, 2)) return;
       const prefs = socket.data.prefs;
       const other = leave(socket, false);
       match(socket, prefs);
@@ -240,7 +298,7 @@ function createCasServer(config, options = {}) {
     });
     socket.on("leave-chat", () => { leave(socket); socket.emit("chat-reset"); });
     socket.on("typing", active => {
-      if (!socket.data.roomId) return;
+      if (!socket.data.roomId || !hasAccess(socket)) return;
       socket.to(socket.data.roomId).emit("partner-typing", active === true);
     });
     socket.on("voice-recording", active => {
@@ -252,16 +310,20 @@ function createCasServer(config, options = {}) {
   );
 });
 
-socket.on("send-voice", voice => {
-  if (!socket.data.roomId || !hasAccess(socket)) return;
-  if (!voice || !Buffer.isBuffer(voice.audio)) return;
-  if (typeof voice.mimeType !== "string") return;
+socket.on("send-voice", (voice, acknowledge) => {
+  const reply = ok => { if (typeof acknowledge === "function") acknowledge({ ok }); };
+  if (!socket.data.roomId || !hasAccess(socket)) return reply(false);
+  if (!voice || !Buffer.isBuffer(voice.audio) || !voice.audio.length || voice.audio.length > 900000) return reply(false);
+  if (typeof voice.mimeType !== "string" ||
+      !/^audio\/(webm|mp4|ogg)(?:;[a-z0-9=., _-]+)?$/i.test(voice.mimeType)) return reply(false);
+  if (!allowed("voice", 3, .3)) return reply(false);
 
   io.to(socket.data.roomId).emit("new-voice", {
     sender: socket.id,
     audio: voice.audio,
     mimeType: voice.mimeType
   });
+  reply(true);
 });
     socket.on("send-message", (raw, acknowledge) => {
       if (!hasAccess(socket)) {
@@ -271,6 +333,10 @@ socket.on("send-voice", voice => {
       }
       const message = typeof raw === "string" ? raw.trim().slice(0, 500) : "";
       if (!socket.data.roomId || !message) {
+        if (typeof acknowledge === "function") acknowledge({ ok: false });
+        return;
+      }
+      if (!allowed("message", 8, 2)) {
         if (typeof acknowledge === "function") acknowledge({ ok: false });
         return;
       }
@@ -300,14 +366,14 @@ if (store.isBlocked(other.data.visitorId)) {
     });
     socket.on("start-quiz", () => {
       const room = rooms.get(socket.data.roomId);
-      if (!room || !hasAccess(socket)) return;
+      if (!room || !hasAccess(socket) || !allowed("quiz", 2, .2)) return;
       const item = QUESTIONS[Math.floor(Math.random() * QUESTIONS.length)];
       room.quizAnswer = item.correct;
       io.to(socket.data.roomId).emit("quiz-question", { q: item.q, a: item.a });
     });
     socket.on("quiz-answer", answer => {
       const room = rooms.get(socket.data.roomId);
-      if (!room || !Number.isInteger(answer) || room.quizAnswer === undefined) return;
+      if (!room || !hasAccess(socket) || !Number.isInteger(answer) || answer < 0 || answer > 2 || room.quizAnswer === undefined || !allowed("quiz-answer", 6, 1)) return;
       socket.emit("quiz-result", { correct: answer === room.quizAnswer });
     });
     socket.on("disconnect", () => { leave(socket); online(); });
@@ -323,6 +389,7 @@ if (store.isBlocked(other.data.visitorId)) {
   expiryTimer.unref();
   function close(callback) {
     clearInterval(expiryTimer);
+    limiter.close();
     io.close(() => { store.close(); if (callback) callback(); });
   }
   return { app, server, io, store, close };
