@@ -324,6 +324,7 @@ function stopPreview() {
   $("reportBtn").hidden = false;
 }
 function startPreview() {
+  stopWelcomeMusic();
   stopPreview();
   previewMode = true;
   currentPrefs = null;
@@ -662,6 +663,7 @@ function showLanding() {
   $("landing").hidden = false;
   currentPrefs = null;
   clearMessages();
+  resetWelcomeMusic();
 }
 function openPayment() {
     setError("paymentError", state?.access?.blocked
@@ -1258,21 +1260,23 @@ micButton.addEventListener("click", event => {
 // Musique d'accueil Cas.Sn
 const welcomeMusic = new Audio("/accueil-mbalax.mp3");
 welcomeMusic.preload = "auto";
-welcomeMusic.loop = false;
+welcomeMusic.loop = true;
 welcomeMusic.volume = 0.7;
 
 let welcomeMusicFinished = false;
 let welcomeMusicPlaying = false;
+let welcomePlayAttempt = 0;
 
 function startWelcomeMusic() {
   if (welcomeMusicFinished || $("landing").hidden) return;
+  const attempt = ++welcomePlayAttempt;
   welcomeMusicPlaying = true;
   $("welcomeSoundBtn").hidden = false;
   $("welcomeSoundBtn").textContent = "Couper le son d’accueil";
   welcomeMusic.play().then(() => {
     if (welcomeMusicFinished) welcomeMusic.pause();
   }).catch(() => {
-    if (welcomeMusicFinished) return;
+    if (welcomeMusicFinished || attempt !== welcomePlayAttempt) return;
     welcomeMusicPlaying = false;
     $("welcomeSoundBtn").hidden = false;
     $("welcomeSoundBtn").textContent = "Activer le son d’accueil";
@@ -1280,31 +1284,35 @@ function startWelcomeMusic() {
 }
 
 function stopWelcomeMusic() {
+  welcomePlayAttempt++;
   welcomeMusicFinished = true;
   welcomeMusicPlaying = false;
   welcomeMusic.pause();
   welcomeMusic.currentTime = 0;
   $("welcomeSoundBtn").hidden = true;
-  document.removeEventListener("pointerdown", stopWelcomeOnInteraction, true);
-  document.removeEventListener("keydown", stopWelcomeOnInteraction, true);
-  document.removeEventListener("click", stopWelcomeOnInteraction, true);
 }
 
-function stopWelcomeOnInteraction(event) {
+function resetWelcomeMusic() {
+  welcomeMusicFinished = false;
+  startWelcomeMusic();
+}
+
+function startWelcomeOnInteraction(event) {
   if ($("welcomeSoundBtn").contains(event.target)) return;
-  if (welcomeMusicPlaying) stopWelcomeMusic();
-  else if (event.type === "click" && !welcomeMusicFinished) startWelcomeMusic();
+  if (!welcomeMusicPlaying && !welcomeMusicFinished && !$("landing").hidden) startWelcomeMusic();
 }
 
 $("welcomeSoundBtn").addEventListener("click", () => {
   if (welcomeMusicPlaying) stopWelcomeMusic();
   else startWelcomeMusic();
 });
-welcomeMusic.addEventListener("ended", stopWelcomeMusic);
-welcomeMusic.addEventListener("error", stopWelcomeMusic);
-document.addEventListener("pointerdown", stopWelcomeOnInteraction, true);
-document.addEventListener("keydown", stopWelcomeOnInteraction, true);
-document.addEventListener("click", stopWelcomeOnInteraction, true);
+welcomeMusic.addEventListener("error", () => {
+  welcomeMusicPlaying = false;
+  $("welcomeSoundBtn").hidden = false;
+  $("welcomeSoundBtn").textContent = "Réessayer le son d’accueil";
+});
+document.addEventListener("keydown", startWelcomeOnInteraction, true);
+document.addEventListener("click", startWelcomeOnInteraction, true);
 
 startWelcomeMusic();
 
