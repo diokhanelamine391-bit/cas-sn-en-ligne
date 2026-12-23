@@ -10,13 +10,6 @@ const { createLimiter, allowedOrigin, securityHeaders } = require("./lib/securit
 const { makePayDunya, refreshPayment, CHANNELS } = require("./lib/payments");
 const { makeSasPay } = require("./lib/saspay");
 
-const QUESTIONS = [
-  { q: "Quelle est la capitale du Sénégal ?", a: ["Thiès", "Dakar", "Saint-Louis"], correct: 1 },
-  { q: "Combien de couleurs compte le drapeau du Sénégal ?", a: ["2", "3", "4"], correct: 1 },
-  { q: "Quel océan borde le Sénégal ?", a: ["Atlantique", "Indien", "Pacifique"], correct: 0 },
-  { q: "Quel animal figure sur les armoiries du Sénégal ?", a: ["Lion", "Éléphant", "Cheval"], correct: 0 }
-];
-
 function sessionId(cookie = "") {
   const entry = cookie.split(";").map(part => part.trim()).find(part => part.startsWith("cas_session="));
   return entry ? entry.slice("cas_session=".length) : "";
@@ -405,18 +398,6 @@ if (blocked) {
       socket.emit("report-received");
       socket.emit("chat-reset");
     } catch { socket.emit("report-error"); } });
-    socket.on("start-quiz", () => {
-      const room = rooms.get(socket.data.roomId);
-      if (!room || !hasAccess(socket) || !allowed("quiz", 2, .2)) return;
-      const item = QUESTIONS[Math.floor(Math.random() * QUESTIONS.length)];
-      room.quizAnswer = item.correct;
-      io.to(socket.data.roomId).emit("quiz-question", { q: item.q, a: item.a });
-    });
-    socket.on("quiz-answer", answer => {
-      const room = rooms.get(socket.data.roomId);
-      if (!room || !hasAccess(socket) || !Number.isInteger(answer) || answer < 0 || answer > 2 || room.quizAnswer === undefined || !allowed("quiz-answer", 6, 1)) return;
-      socket.emit("quiz-result", { correct: answer === room.quizAnswer });
-    });
     socket.on("disconnect", () => { leave(socket); online(); });
   });
   const expiryTimer = setInterval(() => {

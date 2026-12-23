@@ -24,7 +24,7 @@ Pour arrêter le serveur, reviens au terminal et appuie sur Ctrl+C.
 - Choisis ton profil, la personne recherchée et le thème, puis continue.
 - L’accès coûte 250 F CFA pour 72 heures. Après activation, la recherche commence avec tes préférences.
 - Les messages personnels apparaissent à droite et ceux du partenaire à gauche, sans heure affichée.
-- Les boutons **Suivant**, **Quiz** et **Signaler** sont disponibles en discussion.
+- Les boutons **Suivant** et **Signaler** sont disponibles en discussion.
 - **Voir les messages en aperçu** ouvre une conversation simulée sans paiement.
 - **Mon accès** affiche la date d’expiration et un code pour retrouver l’accès. Les animations et la vibration des messages sont réglables selon le navigateur.
 

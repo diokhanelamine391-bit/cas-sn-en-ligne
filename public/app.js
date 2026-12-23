@@ -285,9 +285,7 @@ function setMatched(value) {
   updateComposer();
   $("messageInput").disabled = !value;
   $("sendBtn").disabled = !value;
-  $("quizBtn").disabled = !value;
   $("reportBtn").disabled = !value;
-  if (!value) $("quizPanel").hidden = true;
 }
 function clearMessages() {
   $("messages").querySelectorAll("audio").forEach(player => {
@@ -323,7 +321,6 @@ function stopPreview() {
   $("chatIdentity").textContent = "Identité privée";
   $("previewNotice").hidden = true;
   $("nextLabel").textContent = "Suivant";
-  $("quizBtn").hidden = false;
   $("reportBtn").hidden = false;
 }
 function startPreview() {
@@ -338,7 +335,6 @@ function startPreview() {
   $("chatIdentity").textContent = "Sans paiement";
   $("previewNotice").hidden = false;
   $("nextLabel").textContent = "Suivant";
-  $("quizBtn").hidden = true;
   $("reportBtn").hidden = false;
   setMatched(true);
   $("messageInput").disabled = true;
@@ -781,26 +777,6 @@ function connectSocket() {
       addSystem("Connexion interrompue. Nous allons relancer la recherche.");
     }
   });
-  socket.on("quiz-question", data => {
-    const panel = $("quizPanel");
-    panel.replaceChildren();
-    panel.hidden = false;
-    const question = document.createElement("p");
-    question.textContent = "Quiz · " + data.q;
-    panel.append(question);
-    data.a.forEach((answer, index) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "sub-button";
-      button.textContent = answer;
-      button.addEventListener("click", () => {
-        socket.emit("quiz-answer", index);
-        panel.querySelectorAll("button").forEach(item => { item.disabled = true; });
-      });
-      panel.append(button);
-    });
-  });
-  socket.on("quiz-result", data => toast(data.correct ? "Bonne réponse !" : "Ce n’est pas la bonne réponse."));
   socket.connect();
 }
 
@@ -1020,7 +996,6 @@ $("messageForm").addEventListener("submit", event => {
   updateComposer();
   $("messageInput").focus();
 });
-$("quizBtn").addEventListener("click", () => { if (matched) socket.emit("start-quiz"); });
 $("reportBtn").addEventListener("click", () => {
   if (!matched) return;
   $("reportReason").value = "";
