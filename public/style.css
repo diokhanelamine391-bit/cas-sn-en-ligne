@@ -1373,3 +1373,30 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
 .reply-composer strong { color: #8bdbff; }
 .reply-composer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quote-highlight { outline: 2px solid #79d0ff; }
+.footer-support {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-block: 22px;
+  border-bottom: 1px solid #263443;
+}
+.footer-support h2 { margin: 0; color: #e9f4fb; font-size: 17px; }
+.footer-support p { margin: 5px 0 0; }
+.support-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border: 1px solid #3b8068;
+  border-radius: 11px;
+  background: #173c34;
+  color: #d8fff0;
+  font-weight: 650;
+}
+.support-link:hover { background: #205344; }
+@media (max-width: 560px) {
+  .footer-support { align-items: stretch; flex-direction: column; }
+}
