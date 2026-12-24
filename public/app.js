@@ -37,6 +37,17 @@ function readSetting(key) {
 function writeSetting(key, value) {
   try { localStorage.setItem(key, String(value)); } catch {}
 }
+const communityRulesDialog = $("communityRulesDialog");
+if (communityRulesDialog && readSetting("cas_community_rules_v1") !== "accepted") {
+  communityRulesDialog.showModal();
+}
+communityRulesDialog?.addEventListener("cancel", event => event.preventDefault());
+$("communityRulesForm")?.addEventListener("submit", event => {
+  event.preventDefault();
+  writeSetting("cas_community_rules_v1", "accepted");
+  communityRulesDialog.close();
+  startWelcomeMusic();
+});
 function applyMotion(reduced) {
   document.documentElement.classList.toggle("reduce-motion", reduced);
   $("reduceMotion").checked = reduced;
@@ -1416,7 +1427,7 @@ let welcomeMusicPlaying = false;
 let welcomePlayAttempt = 0;
 
 function startWelcomeMusic() {
-  if (welcomeMusicFinished || $("landing").hidden) return;
+  if (welcomeMusicFinished || $("landing").hidden || communityRulesDialog?.open) return;
   const attempt = ++welcomePlayAttempt;
   welcomeMusicPlaying = true;
   $("welcomeSoundBtn").hidden = false;
@@ -1446,6 +1457,7 @@ function resetWelcomeMusic() {
 }
 
 function startWelcomeOnInteraction(event) {
+  if (communityRulesDialog?.open) return;
   if ($("welcomeSoundBtn").contains(event.target)) return;
   if (!welcomeMusicPlaying && !welcomeMusicFinished && !$("landing").hidden) startWelcomeMusic();
 }
