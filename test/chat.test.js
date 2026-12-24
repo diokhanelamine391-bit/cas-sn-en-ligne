@@ -87,29 +87,30 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
       });
     });
     assert.equal(confirmation.ok, true);
-    const c = await visitor();
-    const waitingC = event(c, "searching");
-    c.emit("find-partner", { gender: "femme", target: "homme", topics: ["business"] });
-    await waitingC;
-    const nextA = event(a, "matched"), nextC = event(c, "matched");
     const searchingB = event(b, "searching");
     const leftB = event(b, "partner-left");
+    const searchingA = event(a, "searching");
     a.emit("next-partner", firstMatch.roomId);
-    const secondMatch = await nextA;
-    assert.notEqual(secondMatch.roomId, firstMatch.roomId);
-    await nextC;
+    await searchingA;
     assert.equal((await leftB).gender, "homme");
     await searchingB;
     const stale = await new Promise((resolve, reject) => {
       a.timeout(3000).emit("send-message", { roomId: firstMatch.roomId, text: "Ancien message" }, (error, result) => error ? reject(error) : resolve(result));
     });
     assert.equal(stale.ok, false);
-    a.emit("next-partner", firstMatch.roomId);
-    const searchingA = event(a, "searching");
+
+    const c = await visitor();
+    const nextA = event(a, "matched"), nextC = event(c, "matched");
+    c.emit("find-partner", { gender: "femme", target: "homme", topics: ["business"] });
+    const secondMatch = await nextA;
+    assert.notEqual(secondMatch.roomId, firstMatch.roomId);
+    await nextC;
+
+    const searchingAgainA = event(a, "searching");
     const leftA = event(a, "partner-left");
     c.disconnect();
     assert.equal((await leftA).gender, "femme");
-    await searchingA;
+    await searchingAgainA;
     const d = await visitor();
     const rematchA = event(a, "matched"), rematchD = event(d, "matched");
     d.emit("find-partner", { gender: "femme", target: "homme", topics: ["business"] });
