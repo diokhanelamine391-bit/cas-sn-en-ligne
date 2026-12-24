@@ -38,13 +38,13 @@ function writeSetting(key, value) {
   try { localStorage.setItem(key, String(value)); } catch {}
 }
 const communityRulesDialog = $("communityRulesDialog");
-if (communityRulesDialog && readSetting("cas_community_rules_v1") !== "accepted") {
+if (communityRulesDialog && readSetting("cas_community_rules_v2") !== "accepted") {
   communityRulesDialog.showModal();
 }
 communityRulesDialog?.addEventListener("cancel", event => event.preventDefault());
 $("communityRulesForm")?.addEventListener("submit", event => {
   event.preventDefault();
-  writeSetting("cas_community_rules_v1", "accepted");
+  writeSetting("cas_community_rules_v2", "accepted");
   communityRulesDialog.close();
   startWelcomeMusic();
 });
