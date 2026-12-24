@@ -1313,3 +1313,43 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
   justify-self: center;
   margin: 0;
 }
+
+.message-reply {
+  display: block;
+  margin: 5px 0 0 auto;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: #a9d9f1;
+  font-size: 11px;
+  cursor: pointer;
+}
+.message-quote {
+  display: block;
+  width: 100%;
+  margin: 0 0 7px;
+  padding: 6px 9px;
+  border: 0;
+  border-left: 3px solid #79d0ff;
+  border-radius: 5px;
+  background: #07121d66;
+  color: #c8e5f5;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.reply-composer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  background: #142332;
+  border-top: 1px solid #263c4c;
+}
+.reply-composer > div { min-width: 0; border-left: 3px solid #79d0ff; padding-left: 9px; }
+.reply-composer strong, .reply-composer span { display: block; font-size: 12px; }
+.reply-composer strong { color: #8bdbff; }
+.reply-composer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote-highlight { outline: 2px solid #79d0ff; }

@@ -40,6 +40,7 @@ function setup() {
     navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } },
     MediaRecorder: Recorder, Blob, Date: Clock, socket, matched: true, chatRoomId: "salon-1",
     previewMode: false, setVoiceButton() {}, updateComposer() {}, showRecordingEffects() {},
+    selectedReply: null, clearReply() {},
     cancelVoiceRecording() {}, toast: message => notices.push(message),
     setTimeout: () => 1, clearTimeout() {}
   };

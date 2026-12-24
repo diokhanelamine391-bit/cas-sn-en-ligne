@@ -166,11 +166,16 @@
           <button class="voice-send" id="sendVoiceBtn" type="button">Envoyer</button>
         </div>
         <p id="voiceStatus" aria-live="polite" hidden></p>
+        <div class="reply-composer" id="replyComposer" hidden>
+          <div><strong id="replyAuthor">Réponse à</strong><span id="replyText"></span></div>
+          <button id="cancelReply" class="icon-button" type="button" aria-label="Annuler la réponse">×</button>
+        </div>
         <form class="composer" id="messageForm">
           <textarea id="messageInput" rows="1" maxlength="500" autocomplete="off" placeholder="Écris ton message…" aria-label="Ton message" disabled></textarea>
           <button class="send-button" id="voiceBtn" type="button" aria-label="Enregistrer un vocal" title="Touchez pour enregistrer" disabled><svg class="icon"><use href="#i-mic"/></svg></button>
           <button class="send-button" id="sendBtn" type="submit" aria-label="Envoyer le message" title="Envoyer le message"><svg class="icon"><use href="#i-arrow"/></svg></button>
         </form>
+        <p class="voice-hint" id="draftHint" hidden>Tu peux écrire pendant la recherche. Envoie ton texte une fois connecté.</p>
         <p class="voice-hint" id="voiceHint" hidden>Touche le micro pour enregistrer · touche Envoyer pour terminer</p>
       </div>
     </section>

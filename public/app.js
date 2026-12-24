@@ -24,6 +24,7 @@ const partnerActivity = { typing: false, voice: false };
 const partnerActivityTimers = {};
 let toastTimer;
 let departureTimer;
+let selectedReply = null;
 let previewMode = false;
 let previewTimers = [];
 let previewReply = 0;
@@ -284,7 +285,8 @@ function setMatched(value) {
     cancelVoiceRecording();
   }
   updateComposer();
-  $("messageInput").disabled = !value;
+  $("messageInput").disabled = false;
+  $("draftHint").hidden = value;
   $("sendBtn").disabled = !value;
   $("reportBtn").disabled = !value;
 }
@@ -382,6 +384,7 @@ function searching() {
   setMatched(false);
   if (wasMatched) {
     $("messageInput").value = "";
+    clearReply();
     updateComposer();
   }
   clearMessages();
@@ -414,10 +417,54 @@ function addSystem(text) {
   appendChatItem(item);
 }
 
-function addMessage(text, mine) {
+function clearReply() {
+  selectedReply = null;
+  $("replyComposer").hidden = true;
+}
+function replyLabel(message) {
+  return message.kind === "voice" ? "Message vocal" : String(message.text || "").slice(0, 500);
+}
+function decorateMessage(item, message) {
+  if (message.reply) {
+    const quote = document.createElement("button");
+    quote.type = "button";
+    quote.className = "message-quote";
+    quote.textContent = replyLabel(message.reply);
+    quote.addEventListener("click", () => {
+      const original = Array.from($("messages").querySelectorAll("[data-message-id]"))
+        .find(node => node.dataset.messageId === message.reply.id);
+      if (original) {
+        original.scrollIntoView({ block: "center", behavior: "smooth" });
+        original.classList.add("quote-highlight");
+        setTimeout(() => original.classList.remove("quote-highlight"), 1200);
+      } else toast("Le message cité n’est plus disponible.");
+    });
+    item.prepend(quote);
+  }
+  if (!message.id) return;
+  item.dataset.messageId = message.id;
+  const reply = document.createElement("button");
+  reply.type = "button";
+  reply.className = "message-reply";
+  reply.textContent = "Répondre";
+  reply.addEventListener("click", () => {
+    if (!matched) return;
+    selectedReply = message;
+    $("replyAuthor").textContent = "Réponse à " + (message.sender === socket?.id ? "ton message" : "ce message");
+    $("replyText").textContent = replyLabel(message);
+    $("replyComposer").hidden = false;
+    $("messageInput").focus();
+  });
+  item.append(reply);
+}
+$("cancelReply").addEventListener("click", clearReply);
+function addMessage(text, mine, message = null) {
   const item = document.createElement("div");
   item.className = "bubble " + (mine ? "mine" : "theirs");
-  item.textContent = text;
+  const content = document.createElement("span");
+  content.textContent = text;
+  item.append(content);
+  if (message) decorateMessage(item, message);
   appendChatItem(item, mine);
   return item;
 }
@@ -554,6 +601,7 @@ function addVoiceMessage(data, mine) {
   body.append(wave, time);
   player.append(play, body, speed, avatar, audio);
   bubble.append(player);
+  decorateMessage(bubble, data);
   appendChatItem(bubble, mine);
   audio.load();
 
@@ -679,6 +727,8 @@ function showLanding() {
   setMatched(false);
   $("chatView").hidden = true;
   $("landing").hidden = false;
+  $("messageInput").value = "";
+  clearReply();
   currentPrefs = null;
   clearMessages();
   resetWelcomeMusic();
@@ -741,7 +791,7 @@ function connectSocket() {
       const mine = data.sender === socket.id;
       if (mine) return;
       setPartnerActivity("typing", false);
-      addMessage(data.text, mine);
+      addMessage(data.text, mine, data);
       playMessageSound();
       if (!mine && canVibrate && $("messageVibration").checked) navigator.vibrate(15);
     }
@@ -792,6 +842,10 @@ function connectSocket() {
   socket.on("disconnect", () => {
     $("onlineCount").textContent = "—";
     if (!previewMode && !$("chatView").hidden) {
+      if (matched) {
+        $("messageInput").value = "";
+        clearReply();
+      }
       setMatched(false);
       $("chatStatus").textContent = "Reconnexion…";
       addSystem("Connexion interrompue. Nous allons relancer la recherche.");
@@ -944,6 +998,7 @@ function updateComposer() {
   const input = $("messageInput");
   const hasText = input.value.trim().length > 0;
   $("sendBtn").hidden = !hasText;
+  $("sendBtn").disabled = !matched || !hasText;
   $("voiceBtn").hidden = hasText && !voiceSession;
   if ($("voiceHint")) $("voiceHint").hidden = !matched || previewMode || Boolean(voiceSession);
   input.style.height = "auto";
@@ -1001,17 +1056,20 @@ $("messageForm").addEventListener("submit", event => {
     return;
   }
   if (!socket?.connected) return toast("Connexion interrompue. Réessaie après la reconnexion.");
+  const reply = selectedReply;
   const item = addMessage(text, true);
   item.dataset.state = "pending";
-  socket.timeout(8000).emit("send-message", { roomId: chatRoomId, text }, (error, response) => {
+  socket.timeout(8000).emit("send-message", { roomId: chatRoomId, text, replyId: reply?.id }, (error, response) => {
     if (!item.isConnected) return;
     if (error || !response?.ok) {
       item.dataset.state = "unconfirmed";
       toast("L’envoi de ce message n’a pas été confirmé.");
     } else {
       delete item.dataset.state;
+      decorateMessage(item, { id: response.id, sender: socket.id, kind: "text", text, reply });
     }
   });
+  clearReply();
   $("messageInput").value = "";
   updateComposer();
   $("messageInput").focus();
@@ -1182,9 +1240,10 @@ async function startVoiceRecording(mode, gesture = null) {
         if (blob.size > 900000) return toast("Le vocal est trop long. Réessaie plus court.");
         const audio = await blob.arrayBuffer();
         if (!matched || chatRoomId !== roomId || !socket?.connected) return;
-        socket.timeout(8000).emit("send-voice", { audio, mimeType: type, roomId }, (error, response) => {
+        socket.timeout(8000).emit("send-voice", { audio, mimeType: type, roomId, replyId: selectedReply?.id }, (error, response) => {
           if (error || !response?.ok) toast("Le vocal n’a pas été confirmé. Vérifie la connexion.");
         });
+        clearReply();
       } catch {
         toast("Impossible d’envoyer le vocal.");
       } finally {

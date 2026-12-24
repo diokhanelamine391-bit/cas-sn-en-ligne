@@ -46,8 +46,21 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     assert.equal((await matchB).partnerGender, "homme");
     const receivedA = event(a, "new-message"), receivedB = event(b, "new-message");
     a.emit("send-message", { roomId: firstMatch.roomId, text: "Bonjour !" });
-    assert.equal((await receivedA).sender, a.id);
+    const original = await receivedA;
+    assert.equal(original.sender, a.id);
     assert.equal((await receivedB).text, "Bonjour !");
+    const quoted = event(a, "new-message");
+    const replyResult = await new Promise((resolve, reject) => {
+      b.timeout(3000).emit("send-message", { roomId: firstMatch.roomId, text: "Salut !", replyId: original.id },
+        (error, result) => error ? reject(error) : resolve(result));
+    });
+    assert.equal(replyResult.ok, true);
+    assert.equal((await quoted).reply.id, original.id);
+    const invalidReply = await new Promise((resolve, reject) => {
+      b.timeout(3000).emit("send-message", { roomId: firstMatch.roomId, text: "Erreur", replyId: "inconnu" },
+        (error, result) => error ? reject(error) : resolve(result));
+    });
+    assert.equal(invalidReply.ok, false);
     const typing = event(b, "partner-typing");
     a.emit("typing", true);
     assert.equal(await typing, true);

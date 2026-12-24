@@ -34,7 +34,7 @@ test("le premier appui lance la lecture sans attendre le chargement", async () =
   const context = {
     document: { createElement, querySelectorAll: () => [] },
     window: {}, Blob, URL: { createObjectURL: () => "blob:test" },
-    appendChatItem() {}, toast() {}, setTimeout, clearTimeout
+    appendChatItem() {}, decorateMessage() {}, toast() {}, setTimeout, clearTimeout
   };
   vm.runInNewContext(source.slice(start, end) + '\naddVoiceMessage({audio: new Uint8Array([1, 2])}, false);', context);
   const audio = elements.find(el => el.tag === "audio");

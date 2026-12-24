@@ -278,7 +278,7 @@ function createCasServer(config, options = {}) {
       waiting.delete(otherId);
       const roomId = randomUUID();
       const topic = sharedTopic(prefs, otherPrefs);
-      rooms.set(roomId, { users: [socket.id, otherId], topic });
+      rooms.set(roomId, { users: [socket.id, otherId], topic, messages: new Map() });
       socket.data.roomId = roomId;
       other.data.roomId = roomId;
       socket.join(roomId);
@@ -301,6 +301,16 @@ function createCasServer(config, options = {}) {
     onlineTimer.unref();
   }
   io.on("connection", socket => {
+    function rememberMessage(kind, text, replyId) {
+      const room = rooms.get(socket.data.roomId);
+      if (!room) return null;
+      const reply = replyId ? room.messages.get(replyId) : null;
+      if (replyId && !reply) return null;
+      const message = { id: randomUUID(), sender: socket.id, kind, text };
+      room.messages.set(message.id, message);
+      if (room.messages.size > 100) room.messages.delete(room.messages.keys().next().value);
+      return { ...message, reply: reply || null };
+    }
     socket.emit("online-count", io.sockets.sockets.size);
     online();
     // Limite globale par connexion, y compris les indicateurs de saisie.
@@ -360,8 +370,11 @@ socket.on("send-voice", (voice, acknowledge) => {
       !/^audio\/(webm|mp4|ogg)(?:;[a-z0-9=., _-]+)?$/i.test(voice.mimeType)) return reply(false);
   if (!allowed("voice", 3, .3)) return reply(false);
 
+  const message = rememberMessage("voice", "Message vocal", voice.replyId);
+  if (!message) return reply(false);
+
   io.to(socket.data.roomId).emit("new-voice", {
-    sender: socket.id,
+    ...message,
     audio: voice.audio,
     mimeType: voice.mimeType
   });
@@ -382,8 +395,13 @@ socket.on("send-voice", (voice, acknowledge) => {
         if (typeof acknowledge === "function") acknowledge({ ok: false });
         return;
       }
-      io.to(socket.data.roomId).emit("new-message", { sender: socket.id, text: message });
-      if (typeof acknowledge === "function") acknowledge({ ok: true });
+      const entry = rememberMessage("text", message, raw.replyId);
+      if (!entry) {
+        if (typeof acknowledge === "function") acknowledge({ ok: false });
+        return;
+      }
+      io.to(socket.data.roomId).emit("new-message", entry);
+      if (typeof acknowledge === "function") acknowledge({ ok: true, id: entry.id });
     });
     socket.on("report-partner", async raw => { try {
       const room = rooms.get(socket.data.roomId);
