@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#0b1018">
+  <title>Cas.Sn — Espace propriétaire</title>
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+  <script src="/admin/assets/admin.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Cas.Sn, site public"><span class="brand-mark">C</span><span>Cas<span>.</span>Sn <small>ESPACE PROPRIÉTAIRE</small></span></a>
+      <button id="refresh" class="button secondary" type="button">Actualiser</button>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">SUIVI EN DIRECT</p>
+      <h1>Bonjour, propriétaire.</h1>
+      <p>Surveille les connexions et les signalements. Les discussions restent privées et ne sont pas enregistrées.</p>
+    </section>
+
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section class="metrics" aria-label="Activité du site">
+      <article class="metric"><span>Connectés</span><strong id="online">—</strong><small>sessions actives</small></article>
+      <article class="metric"><span>Discussions</span><strong id="discussions">—</strong><small>salons en cours</small></article>
+      <article class="metric"><span>En recherche</span><strong id="searching">—</strong><small>personnes en attente</small></article>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">MAINTENANT</p><h2>Sessions connectées</h2></div><span id="updated" class="muted">Chargement…</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Identifiant anonyme</th><th>État</th><th>Signalements</th><th>Connecté depuis</th><th>Action</th></tr></thead>
+          <tbody id="visitors"><tr><td colspan="5" class="empty">Chargement des sessions…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="footnote">L’identifiant sert uniquement à modérer un accès. Il ne révèle pas l’identité réelle de la personne.</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">MODÉRATION</p><h2>Signalements</h2></div><span class="muted">11 signalements distincts bloquent automatiquement l’accès</span></div>
+      <div id="reports" class="cards-list"><p class="empty">Aucun signalement reçu.</p></div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">ACCÈS BLOQUÉS PAR TOI</p><h2>Blocages manuels</h2></div></div>
+      <div id="blocks" class="cards-list"><p class="empty">Aucun blocage manuel.</p></div>
+    </section>
+    <footer>Cas.Sn · Espace réservé au propriétaire</footer>
+  </main>
+</body>
+</html>

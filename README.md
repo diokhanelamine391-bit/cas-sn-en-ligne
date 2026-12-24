@@ -74,6 +74,10 @@ npm.cmd run reports
 
 Les salons et la file d’attente sont en mémoire et sont réinitialisés au redémarrage. Cette version est prévue pour un seul serveur. Avant une ouverture au public, organise la modération et définis les règles de conservation des données et les conditions d’utilisation.
 
+## Espace propriétaire
+
+Pour activer le tableau de bord privé, ajoute une variable `ADMIN_PASSWORD` dans l’environnement Render. Choisis un mot de passe long d’au moins 16 caractères et garde-le secret. Ouvre ensuite `https://cassnchat.site/admin` : le navigateur demandera le nom `proprietaire` et ce mot de passe. Le tableau montre les connexions anonymes, les discussions et les signalements. Le propriétaire peut bloquer ou débloquer un accès; aucun message ni renseignement d’identité n’est affiché.
+
 ## Fichiers
 
 - server.js gère les discussions et les accès.

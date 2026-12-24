@@ -1,7 +1,7 @@
 const express = require("express");
 const http = require("node:http");
 const path = require("node:path");
-const { randomUUID, createHash } = require("node:crypto");
+const { randomUUID, createHash, timingSafeEqual } = require("node:crypto");
 const { Server } = require("socket.io");
 const { readConfig, PRICE, DURATION_MS } = require("./lib/config");
 const { openStore } = require("./lib/store");
@@ -96,6 +96,97 @@ function createCasServer(config, options = {}) {
     };
   }
   const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+  function requireAdmin(req, res, next) {
+    res.setHeader("Cache-Control", "no-store");
+    if (!config.adminPassword || config.adminPassword.length < 16) {
+      return res.status(404).type("text").send("Espace propriétaire indisponible.");
+    }
+    const header = req.headers.authorization || "";
+    let username = "", password = "";
+    if (header.startsWith("Basic ")) {
+      try {
+        const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
+        const separator = decoded.indexOf(":");
+        if (separator >= 0) {
+          username = decoded.slice(0, separator);
+          password = decoded.slice(separator + 1);
+        }
+      } catch {}
+    }
+    const expected = createHash("sha256").update(config.adminPassword).digest();
+    const supplied = createHash("sha256").update(password).digest();
+    const valid = username === "proprietaire" && timingSafeEqual(expected, supplied);
+    if (!valid) {
+      const ip = clientAddress(req);
+      if (!limiter.take("admin-auth:" + ip, 8, 900000)) {
+        res.setHeader("Retry-After", "900");
+        return res.status(429).type("text").send("Trop d’essais. Réessaie dans 15 minutes.");
+      }
+      res.setHeader("WWW-Authenticate", 'Basic realm="Cas.Sn propriétaire", charset="UTF-8"');
+      return res.status(401).type("text").send("Connexion propriétaire requise.");
+    }
+    next();
+  }
+  function requireAdminSameOrigin(req, res, next) {
+    if (!req.get("origin") || !allowedOrigin(req.get("origin"), config.publicUrl) || req.headers["sec-fetch-site"] === "cross-site") {
+      return res.status(403).json({ error: "Origine refusée." });
+    }
+    next();
+  }
+
+  app.get("/admin", requireAdmin, (_req, res) => res.sendFile(path.join(__dirname, "owner", "admin.html")));
+  app.get("/admin/assets/admin.css", requireAdmin, (_req, res) => res.sendFile(path.join(__dirname, "owner", "admin.css")));
+  app.get("/admin/assets/admin.js", requireAdmin, (_req, res) => res.sendFile(path.join(__dirname, "owner", "admin.js")));
+
+  app.get("/api/admin/overview", requireAdmin, asyncRoute(async (_req, res) => {
+    const reports = await store.listAdminReports();
+    const blocks = await store.listAdminBlocks();
+    const reportById = new Map(reports.map(report => [report.visitor_id, report]));
+    const manualBlocks = new Map(blocks.map(block => [block.visitor_id, block]));
+    const visitors = Array.from(io.sockets.sockets.values(), socket => {
+      const report = reportById.get(socket.data.visitorId);
+      const manualBlock = manualBlocks.get(socket.data.visitorId);
+      const reportCount = Number(report?.report_count || 0);
+      const blocked = Boolean(manualBlock) || reportCount >= 11;
+      return {
+        id: socket.data.visitorId,
+        status: blocked ? "Bloqué" : socket.data.roomId ? "En discussion" : waiting.has(socket.id) ? "En recherche" : "Sur le site",
+        connectedAt: socket.data.connectedAt || Date.now(),
+        reportCount,
+        blocked,
+        manualBlocked: Boolean(manualBlock)
+      };
+    }).sort((a, b) => Number(b.status === "En discussion") - Number(a.status === "En discussion") || a.connectedAt - b.connectedAt);
+    res.json({ online: io.sockets.sockets.size, discussions: rooms.size, searching: waiting.size, visitors: visitors.slice(0, 500), reports, blocks });
+  }));
+  app.post("/api/admin/visitors/:visitorId/block", requireAdmin, requireAdminSameOrigin, asyncRoute(async (req, res) => {
+    const id = req.params.visitorId;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return res.status(400).json({ error: "Identifiant invalide." });
+    }
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 120) : "";
+    if (!await store.blockVisitor(id, reason || "Blocage manuel par le propriétaire")) {
+      return res.status(404).json({ error: "Visiteur introuvable." });
+    }
+    for (const participant of io.sockets.sockets.values()) {
+      if (participant.data.visitorId !== id) continue;
+      participant.data.access = { ...(participant.data.access || {}), blocked: true };
+      leave(participant);
+      participant.emit("access-required");
+    }
+    res.json({ ok: true });
+  }));
+  app.post("/api/admin/visitors/:visitorId/unblock", requireAdmin, requireAdminSameOrigin, asyncRoute(async (req, res) => {
+    const id = req.params.visitorId;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return res.status(400).json({ error: "Identifiant invalide." });
+    }
+    if (!await store.unblockVisitor(id)) return res.status(404).json({ error: "Blocage manuel introuvable." });
+    for (const participant of io.sockets.sockets.values()) {
+      if (participant.data.visitorId === id) participant.data.access = await accessInfo(id);
+    }
+    res.json({ ok: true });
+  }));
 
   app.post("/api/payments/notify", asyncRoute(async (req, res) => {
     let data = req.body?.data || req.body;
@@ -301,6 +392,7 @@ function createCasServer(config, options = {}) {
     onlineTimer.unref();
   }
   io.on("connection", socket => {
+    socket.data.connectedAt = Date.now();
     function rememberMessage(kind, text, replyId) {
       const room = rooms.get(socket.data.roomId);
       if (!room) return null;
