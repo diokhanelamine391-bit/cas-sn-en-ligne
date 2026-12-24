@@ -37,24 +37,26 @@ test("l’espace propriétaire est protégé et peut bloquer puis débloquer un 
 
     const bootstrap = await fetch(base + "/api/bootstrap");
     const cookie = bootstrap.headers.get("set-cookie").split(";")[0];
-    const client = io(base, { autoConnect: false, transports: ["websocket"], extraHeaders: { Cookie: cookie } });
+    const clients = [0, 1].map(() => io(base, { autoConnect: false, transports: ["websocket"], extraHeaders: { Cookie: cookie } }));
     try {
-      const connected = new Promise((resolve, reject) => {
+      await Promise.all(clients.map(client => new Promise((resolve, reject) => {
         client.once("connect", resolve);
         client.once("connect_error", reject);
-      });
-      client.connect();
-      await connected;
-      const shared = await new Promise(resolve => client.emit("share-location", { latitude: 14.6928, longitude: -17.4467 }, resolve));
+        client.connect();
+      })));
+      const initialOnline = await fetch(base + "/api/admin/overview", { headers: { Authorization: authorization } }).then(response => response.json());
+      assert.equal(initialOnline.online, 1);
+      assert.equal(initialOnline.visitors.length, 1);
+      const shared = await new Promise(resolve => clients[0].emit("share-location", { latitude: 14.6928, longitude: -17.4467 }, resolve));
       assert.equal(shared.ok, true);
       const withLocation = await fetch(base + "/api/admin/overview", { headers: { Authorization: authorization } }).then(response => response.json());
       const connectedVisitor = withLocation.visitors.find(item => item.location);
       assert.deepEqual({ latitude: connectedVisitor.location.latitude, longitude: connectedVisitor.location.longitude }, { latitude: 14.69, longitude: -17.45 });
-      const stopped = await new Promise(resolve => client.emit("share-location", null, resolve));
+      const stopped = await new Promise(resolve => clients[0].emit("share-location", null, resolve));
       assert.equal(stopped.shared, false);
       const withoutLocation = await fetch(base + "/api/admin/overview", { headers: { Authorization: authorization } }).then(response => response.json());
       assert.equal(withoutLocation.visitors.some(item => item.location), false);
-    } finally { client.disconnect(); }
+    } finally { clients.forEach(client => client.disconnect()); }
 
     const block = await fetch(base + "/api/admin/visitors/" + visitor.id + "/block", {
       method: "POST", headers: { Authorization: authorization, Origin: origin, "Content-Type": "application/json" },

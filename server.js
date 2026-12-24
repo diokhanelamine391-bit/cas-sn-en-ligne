@@ -144,22 +144,39 @@ function createCasServer(config, options = {}) {
     const stats = await store.adminStats();
     const reportById = new Map(reports.map(report => [report.visitor_id, report]));
     const manualBlocks = new Map(blocks.map(block => [block.visitor_id, block]));
-    const visitors = Array.from(io.sockets.sockets.values(), socket => {
-      const report = reportById.get(socket.data.visitorId);
-      const manualBlock = manualBlocks.get(socket.data.visitorId);
+    const liveVisitors = new Map();
+    for (const socket of io.sockets.sockets.values()) {
+      const id = socket.data.visitorId;
+      if (!id) continue;
+      let visitor = liveVisitors.get(id);
+      if (!visitor) {
+        visitor = { id, connectedAt: socket.data.connectedAt || Date.now(), inDiscussion: false, searching: false, location: null };
+        liveVisitors.set(id, visitor);
+      }
+      visitor.connectedAt = Math.min(visitor.connectedAt, socket.data.connectedAt || visitor.connectedAt);
+      visitor.inDiscussion ||= Boolean(socket.data.roomId);
+      visitor.searching ||= waiting.has(socket.id);
+      if (socket.data.location && (!visitor.location || socket.data.location.sharedAt > visitor.location.sharedAt)) {
+        visitor.location = socket.data.location;
+      }
+    }
+    const visitors = Array.from(liveVisitors.values(), visitor => {
+      const report = reportById.get(visitor.id);
+      const manualBlock = manualBlocks.get(visitor.id);
       const reportCount = Number(report?.report_count || 0);
       const blocked = Boolean(manualBlock) || reportCount >= 11;
       return {
-        id: socket.data.visitorId,
-        status: blocked ? "Bloqué" : socket.data.roomId ? "En discussion" : waiting.has(socket.id) ? "En recherche" : "Sur le site",
-        connectedAt: socket.data.connectedAt || Date.now(),
-        location: socket.data.location || null,
+        id: visitor.id,
+        status: blocked ? "Bloqué" : visitor.inDiscussion ? "En discussion" : visitor.searching ? "En recherche" : "Sur le site",
+        connectedAt: visitor.connectedAt,
+        location: visitor.location,
         reportCount,
         blocked,
         manualBlocked: Boolean(manualBlock)
       };
     }).sort((a, b) => Number(b.status === "En discussion") - Number(a.status === "En discussion") || a.connectedAt - b.connectedAt);
-    res.json({ online: io.sockets.sockets.size, discussions: rooms.size, searching: waiting.size, stats, visitors: visitors.slice(0, 500), reports, blocks });
+    const searching = Array.from(liveVisitors.values()).filter(visitor => visitor.searching).length;
+    res.json({ online: visitors.length, discussions: rooms.size, searching, stats, visitors, reports, blocks });
   }));
   app.post("/api/admin/visitors/:visitorId/block", requireAdmin, requireAdminSameOrigin, asyncRoute(async (req, res) => {
     const id = req.params.visitorId;
