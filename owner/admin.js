@@ -1,6 +1,8 @@
 const byId = id => document.getElementById(id);
 const dateFormat = new Intl.DateTimeFormat("fr-SN", { dateStyle: "short", timeStyle: "short" });
 let busy = false;
+let observedDiscussionId = null;
+let observationTimer = null;
 
 function showNotice(message, error = false) {
   const notice = byId("notice");
@@ -152,6 +154,109 @@ function renderBlocks(blocks) {
   }
 }
 
+function renderDiscussions(discussions) {
+  const list = byId("discussionsList");
+  list.replaceChildren();
+  if (!discussions.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "Aucune discussion active pour le moment.";
+    list.append(empty);
+    return;
+  }
+  for (const discussion of discussions) {
+    const card = document.createElement("article");
+    card.className = "discussion-card";
+    const copy = document.createElement("div");
+    copy.className = "card-copy";
+    const title = document.createElement("strong");
+    title.textContent = (discussion.participants || []).join(" · ") || "Deux personnes";
+    const detail = document.createElement("span");
+    detail.textContent = "Depuis " + formattedDate(discussion.startedAt);
+    const state = document.createElement("span");
+    state.className = "report-count";
+    state.textContent = discussion.observed ? "Intervention déjà annoncée" : "Pas encore observée";
+    copy.append(title, detail, state);
+    const action = makeButton(
+      discussion.observed ? "Ouvrir les messages" : "Intervenir (annoncé)",
+      "primary",
+      () => openDiscussion(discussion.id, discussion.observed)
+    );
+    card.append(copy, action);
+    list.append(card);
+  }
+}
+
+function stopObservation() {
+  if (observationTimer) clearInterval(observationTimer);
+  observationTimer = null;
+  observedDiscussionId = null;
+}
+
+async function closeObservedDiscussion() {
+  const id = observedDiscussionId;
+  stopObservation();
+  if (!id) return;
+  try {
+    await request("/api/admin/discussions/" + encodeURIComponent(id) + "/leave", { method: "POST" });
+  } catch {}
+}
+
+function renderDiscussionMessages(messages) {
+  const list = byId("discussionMessages");
+  list.replaceChildren();
+  if (!messages.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "En attente de nouveaux messages après l’annonce.";
+    list.append(empty);
+    return;
+  }
+  for (const message of messages) {
+    const item = document.createElement("article");
+    item.className = "moderation-message";
+    const heading = document.createElement("div");
+    heading.className = "moderation-message-heading";
+    const sender = document.createElement("strong");
+    sender.textContent = message.sender || "Participant";
+    const time = document.createElement("time");
+    time.textContent = formattedDate(message.createdAt);
+    heading.append(sender, time);
+    const content = document.createElement("p");
+    content.textContent = message.text || (message.kind === "voice" ? "Message vocal" : "");
+    item.append(heading, content);
+    list.append(item);
+  }
+  list.scrollTop = list.scrollHeight;
+}
+
+async function refreshObservedDiscussion() {
+  if (!observedDiscussionId) return;
+  try {
+    const data = await request("/api/admin/discussions/" + encodeURIComponent(observedDiscussionId));
+    renderDiscussionMessages(data.messages || []);
+  } catch (error) {
+    stopObservation();
+    renderDiscussionMessages([]);
+    byId("discussionMessages").querySelector(".empty").textContent = error.message || "Cette discussion est terminée.";
+  }
+}
+
+async function openDiscussion(id, alreadyObserved) {
+  if (!alreadyObserved && !window.confirm("Les deux personnes verront une annonce dans le chat. Seuls les messages texte envoyés après cette annonce seront visibles ici. Continuer ?")) return;
+  try {
+    await request("/api/admin/discussions/" + encodeURIComponent(id) + "/observe", { method: "POST" });
+    stopObservation();
+    observedDiscussionId = id;
+    byId("discussionDialog").showModal();
+    await refreshObservedDiscussion();
+    if (observedDiscussionId) observationTimer = setInterval(refreshObservedDiscussion, 2500);
+  } catch (error) {
+    showNotice(error.message, true);
+    await refresh();
+  }
+}
+
 async function refresh() {
   if (busy || document.hidden) return;
   busy = true;
@@ -165,6 +270,7 @@ async function refresh() {
     byId("newVisitors24h").textContent = String(data.stats?.newVisitors24h ?? 0);
     byId("totalReports").textContent = String(data.stats?.totalReports ?? 0);
     byId("manualBlocks").textContent = String(data.stats?.manualBlocks ?? 0);
+    renderDiscussions(data.activeDiscussions || []);
     renderVisitors(data.visitors || []);
     const blockedIds = new Set((data.blocks || []).map(block => block.visitor_id));
     renderReports(data.reports || [], blockedIds);
@@ -198,6 +304,10 @@ async function moderate(id, block) {
 }
 
 byId("refresh").addEventListener("click", refresh);
+byId("closeDiscussion").addEventListener("click", () => {
+  byId("discussionDialog").close();
+});
+byId("discussionDialog").addEventListener("close", closeObservedDiscussion);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 refresh();
 setInterval(refresh, 10000);

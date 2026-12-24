@@ -56,11 +56,18 @@ td { font-size: 13px; }
 .empty { color: var(--muted); padding: 18px 10px; }
 .footnote { font-size: 12px; line-height: 1.5; margin: 14px 0 0; }
 .cards-list { display: grid; gap: 10px; }
-.report-card, .block-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid #263747; border-radius: 13px; background: #101821; }
+.report-card, .block-card, .discussion-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid #263747; border-radius: 13px; background: #101821; }
 .card-copy { min-width: 0; display: grid; gap: 5px; }
 .card-copy strong { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
 .card-copy span, .card-copy time { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .report-count { color: var(--blue) !important; font-weight: 800; }
+.discussion-dialog { width: min(680px, calc(100% - 28px)); max-height: min(82vh, 760px); padding: 20px; color: inherit; background: #111a24; border: 1px solid #395064; border-radius: 18px; box-shadow: 0 24px 90px #0009; }
+.discussion-dialog::backdrop { background: #02070dcc; backdrop-filter: blur(5px); }
+.moderation-messages { display: grid; gap: 9px; max-height: 55vh; overflow: auto; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 13px; background: #0b1119; }
+.moderation-message { padding: 12px; border: 1px solid #273847; border-radius: 12px; background: #15212d; }
+.moderation-message-heading { display: flex; justify-content: space-between; gap: 12px; color: var(--blue); font-size: 12px; }
+.moderation-message-heading time { color: var(--muted); }
+.moderation-message p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 footer { text-align: center; padding-top: 24px; font-size: 12px; }
 @media (max-width: 700px) {
   .page { width: min(100% - 22px, 1120px); padding-top: 11px; }
@@ -69,6 +76,9 @@ footer { text-align: center; padding-top: 24px; font-size: 12px; }
   .metric span, .metric small { font-size: 11px; }
   .metric strong { font-size: 28px; }
   .panel { padding: 13px; border-radius: 14px; }
+  .discussion-card { align-items: flex-start; flex-direction: column; }
+  .discussion-card .button { width: 100%; }
+  .discussion-dialog { padding: 14px; }
   .section-heading { align-items: flex-start; flex-direction: column; gap: 7px; }
   .section-heading .muted { text-align: left; }
   th, td { padding: 11px 8px; }

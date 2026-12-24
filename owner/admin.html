@@ -19,7 +19,7 @@
     <section class="intro">
       <p class="eyebrow">SUIVI EN DIRECT</p>
       <h1>Bonjour, propriétaire.</h1>
-      <p>Surveille les connexions et les signalements. Les discussions restent privées et ne sont pas enregistrées.</p>
+      <p>Surveille les connexions et les signalements. Si tu interviens dans une discussion, les deux personnes en sont averties. Les échanges ne sont pas archivés.</p>
     </section>
 
     <p id="notice" class="notice" role="status" hidden></p>
@@ -32,6 +32,12 @@
       <article class="metric"><span>Nouveaux (24 h)</span><strong id="newVisitors24h">—</strong><small>nouveaux visiteurs</small></article>
       <article class="metric"><span>Signalements</span><strong id="totalReports">—</strong><small>au total</small></article>
       <article class="metric"><span>Blocages manuels</span><strong id="manualBlocks">—</strong><small>accès bloqués par toi</small></article>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">MODÉRATION EN DIRECT</p><h2>Discussions en cours</h2></div><span class="muted">Toute intervention est annoncée aux deux personnes</span></div>
+      <div id="discussionsList" class="cards-list"><p class="empty">Chargement des discussions…</p></div>
+      <p class="footnote">Tu peux consulter les messages texte envoyés après l’annonce d’intervention. Les vocaux ne sont ni écoutés ni archivés. L’accès s’arrête quand la discussion se termine.</p>
     </section>
 
     <section class="panel">
@@ -56,5 +62,10 @@
     </section>
     <footer>Cas.Sn · Espace réservé au propriétaire</footer>
   </main>
+  <dialog id="discussionDialog" class="discussion-dialog" aria-labelledby="discussionTitle">
+    <div class="section-heading"><div><p class="eyebrow">INTERVENTION ANNONCÉE</p><h2 id="discussionTitle">Discussion en cours</h2></div><button id="closeDiscussion" class="button secondary" type="button">Fermer</button></div>
+    <p class="footnote">Lecture seule · uniquement les messages envoyés après l’annonce · rien n’est conservé après la fin de la discussion.</p>
+    <div id="discussionMessages" class="moderation-messages" aria-live="polite"><p class="empty">Chargement…</p></div>
+  </dialog>
 </body>
 </html>

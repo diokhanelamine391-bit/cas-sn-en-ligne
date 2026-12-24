@@ -39,13 +39,13 @@ function writeSetting(key, value) {
   try { localStorage.setItem(key, String(value)); } catch {}
 }
 const communityRulesDialog = $("communityRulesDialog");
-if (communityRulesDialog && readSetting("cas_community_rules_v2") !== "accepted") {
+if (communityRulesDialog && readSetting("cas_community_rules_v3") !== "accepted") {
   communityRulesDialog.showModal();
 }
 communityRulesDialog?.addEventListener("cancel", event => event.preventDefault());
 $("communityRulesForm")?.addEventListener("submit", event => {
   event.preventDefault();
-  writeSetting("cas_community_rules_v2", "accepted");
+  writeSetting("cas_community_rules_v3", "accepted");
   communityRulesDialog.close();
   startWelcomeMusic();
 });
@@ -872,6 +872,14 @@ function connectSocket() {
 
     if (newConnection) playConnectionBell();
     $("messageInput").focus();
+  });
+  socket.on("moderator-joined", () => {
+    if (previewMode || !matched || $("chatView").hidden) return;
+    addSystem("Un modérateur Cas.Sn observe maintenant cette discussion. Les messages texte envoyés après cette annonce peuvent être consultés pour la modération, sans archivage. Tu peux quitter ou cliquer sur Suivant.");
+  });
+  socket.on("moderator-left", () => {
+    if (previewMode || !matched || $("chatView").hidden) return;
+    addSystem("Le modérateur Cas.Sn a quitté la discussion.");
   });
   socket.on("new-message", data => {
     if (matched && !previewMode && !$("chatView").hidden) {

@@ -176,8 +176,56 @@ function createCasServer(config, options = {}) {
       };
     }).sort((a, b) => Number(b.status === "En discussion") - Number(a.status === "En discussion") || a.connectedAt - b.connectedAt);
     const searching = Array.from(liveVisitors.values()).filter(visitor => visitor.searching).length;
-    res.json({ online: visitors.length, discussions: rooms.size, searching, stats, visitors, reports, blocks });
+    const activeDiscussions = Array.from(rooms, ([roomId, room]) => {
+      const participants = room.users.map((socketId, index) => ({
+        socketId,
+        label: `Participant ${index + 1}`,
+        connected: io.sockets.sockets.has(socketId)
+      }));
+      return {
+        id: roomId,
+        startedAt: room.startedAt || null,
+        observed: Boolean(room.observedAt),
+        participants: participants.filter(participant => participant.connected).map(({ label }) => label)
+      };
+    }).filter(room => room.participants.length === 2);
+    res.json({ online: visitors.length, discussions: rooms.size, activeDiscussions, searching, stats, visitors, reports, blocks });
   }));
+  app.post("/api/admin/discussions/:roomId/observe", requireAdmin, requireAdminSameOrigin, (req, res) => {
+    const room = rooms.get(req.params.roomId);
+    if (!room || room.users.some(socketId => !io.sockets.sockets.has(socketId))) {
+      return res.status(404).json({ error: "Cette discussion n’est plus active." });
+    }
+    if (!room.observedAt) {
+      room.observedAt = Date.now();
+      room.observedAfterSequence = room.messageCounter || 0;
+      io.to(req.params.roomId).emit("moderator-joined");
+    }
+    res.json({ ok: true, observedAt: room.observedAt });
+  });
+  app.post("/api/admin/discussions/:roomId/leave", requireAdmin, requireAdminSameOrigin, (req, res) => {
+    const room = rooms.get(req.params.roomId);
+    if (room?.observedAt) {
+      room.observedAt = null;
+      room.observedAfterSequence = null;
+      io.to(req.params.roomId).emit("moderator-left");
+    }
+    res.json({ ok: true });
+  });
+  app.get("/api/admin/discussions/:roomId", requireAdmin, (req, res) => {
+    const room = rooms.get(req.params.roomId);
+    if (!room || !room.observedAt) return res.status(404).json({ error: "Cette discussion n’est plus disponible." });
+    const participants = new Map(room.users.map((socketId, index) => [socketId, `Participant ${index + 1}`]));
+    const messages = Array.from(room.messages.values())
+      .filter(message => message.sequence > (room.observedAfterSequence || 0))
+      .map(message => ({
+        sender: participants.get(message.sender) || "Participant",
+        kind: message.kind,
+        text: message.kind === "voice" ? "Message vocal (audio non accessible à l’admin)" : message.text,
+        createdAt: message.createdAt
+      }));
+    res.json({ participants: room.users.length, observedAt: room.observedAt, messages });
+  });
   app.post("/api/admin/visitors/:visitorId/block", requireAdmin, requireAdminSameOrigin, asyncRoute(async (req, res) => {
     const id = req.params.visitorId;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
@@ -388,7 +436,7 @@ function createCasServer(config, options = {}) {
       waiting.delete(otherId);
       const roomId = randomUUID();
       const topic = sharedTopic(prefs, otherPrefs);
-      rooms.set(roomId, { users: [socket.id, otherId], topic, messages: new Map() });
+      rooms.set(roomId, { users: [socket.id, otherId], topic, startedAt: Date.now(), observedAt: null, observedAfterSequence: null, messageCounter: 0, messages: new Map() });
       socket.data.roomId = roomId;
       other.data.roomId = roomId;
       socket.join(roomId);
@@ -417,7 +465,7 @@ function createCasServer(config, options = {}) {
       if (!room) return null;
       const reply = replyId ? room.messages.get(replyId) : null;
       if (replyId && !reply) return null;
-      const message = { id: randomUUID(), sender: socket.id, kind, text };
+      const message = { id: randomUUID(), sender: socket.id, kind, text, createdAt: Date.now(), sequence: ++room.messageCounter };
       room.messages.set(message.id, message);
       if (room.messages.size > 100) room.messages.delete(room.messages.keys().next().value);
       return { ...message, reply: reply || null };
