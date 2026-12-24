@@ -506,9 +506,10 @@ dialog::backdrop { background: #03080dc9; backdrop-filter: blur(3px); }
   max-height: min(88dvh, 800px);
   overflow-y: auto;
   padding: clamp(20px, 5vw, 30px);
-  border-color: #286352;
-  background: #111719;
-  box-shadow: 0 24px 90px #000b, 0 0 42px #05b88912;
+  border-color: #91d9f0;
+  background: linear-gradient(155deg, #eaf9ff 0%, #d8f2fc 100%);
+  color: #102d43;
+  box-shadow: 0 24px 90px #0009, 0 0 42px #54c9ed28;
 }
 .community-mark {
   width: 56px;
@@ -516,22 +517,22 @@ dialog::backdrop { background: #03080dc9; backdrop-filter: blur(3px); }
   display: grid;
   place-items: center;
   margin-bottom: 17px;
-  border: 1px solid #225544;
+  border: 1px solid #a9e2f3;
   border-radius: 17px;
-  background: #10261f;
-  color: #4fe0b4;
+  background: #d2f2fc;
+  color: #087fa8;
 }
 .community-mark .icon { width: 27px; height: 27px; }
-.community-dialog > .overline { margin: 0; color: #7bd8bf; letter-spacing: .13em; }
-.community-dialog h2 { margin: 5px 0 11px; font-size: clamp(23px, 6vw, 30px); line-height: 1.15; letter-spacing: -.035em; }
-.community-intro { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+.community-dialog > .overline { margin: 0; color: #087fa8; letter-spacing: .13em; }
+.community-dialog h2 { margin: 5px 0 11px; color: #102d43; font-size: clamp(23px, 6vw, 30px); line-height: 1.15; letter-spacing: -.035em; }
+.community-intro { margin: 0 0 16px; color: #436176; font-size: 14px; }
 .community-rules { display: grid; gap: 14px; margin: 17px 0; padding: 0; list-style: none; }
 .community-rules li { display: grid; grid-template-columns: 23px minmax(0, 1fr); align-items: start; gap: 11px; }
-.community-rules .icon { margin-top: 2px; color: #4ad4aa; }
-.community-rules p { margin: 0; color: #d0d7df; font-size: 14px; line-height: 1.48; }
-.community-rules strong { color: #f6f9fb; }
-.community-reminder { margin: 16px 0; padding: 11px 13px; border: 1px solid #294b52; border-radius: 12px; background: #10222a; color: #c8e7f2; font-size: 13px; }
-.community-accept { width: 100%; margin: 3px 0 0; background: linear-gradient(110deg, #42d7ae, #73dbca); color: #061713; }
+.community-rules .icon { margin-top: 2px; color: #078caf; }
+.community-rules p { margin: 0; color: #28485f; font-size: 14px; line-height: 1.48; }
+.community-rules strong { color: #102d43; }
+.community-reminder { margin: 16px 0; padding: 11px 13px; border: 1px solid #a0ddec; border-radius: 12px; background: #cceefa; color: #17465c; font-size: 13px; }
+.community-accept { width: 100%; margin: 3px 0 0; background: linear-gradient(110deg, #8ce2fb, #55c6ee); color: #082a40; }
 .community-accept:hover { filter: brightness(1.07); }
 .dialog-header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 .dialog-header h2 { margin-top: 3px; font-size: 25px; }
