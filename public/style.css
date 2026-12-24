@@ -1324,6 +1324,26 @@ body:has(.chat-view:not([hidden])) { overflow: hidden; }
   font-size: 11px;
   cursor: pointer;
 }
+.bubble[data-message-id] {
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.bubble.is-swiping { translate: var(--swipe-offset, 0) 0; }
+.message-context-menu {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+.message-context-menu button {
+  padding: 7px 12px;
+  border: 1px solid #4a748b;
+  border-radius: 9px;
+  background: #20394b;
+  color: #e2f5ff;
+  cursor: pointer;
+  font-size: 13px;
+}
 .message-quote {
   display: block;
   width: 100%;

@@ -25,6 +25,7 @@ const partnerActivityTimers = {};
 let toastTimer;
 let departureTimer;
 let selectedReply = null;
+let closeActiveMessageMenu = null;
 let previewMode = false;
 let previewTimers = [];
 let previewReply = 0;
@@ -291,6 +292,7 @@ function setMatched(value) {
   $("reportBtn").disabled = !value;
 }
 function clearMessages() {
+  closeActiveMessageMenu?.();
   $("messages").querySelectorAll("audio").forEach(player => {
     player.pause();
     if (player.src.startsWith("blob:")) {
@@ -424,6 +426,84 @@ function clearReply() {
 function replyLabel(message) {
   return message.kind === "voice" ? "Message vocal" : String(message.text || "").slice(0, 500);
 }
+function selectReply(message) {
+  if (!matched) return;
+  selectedReply = message;
+  $("replyAuthor").textContent = "Réponse à " + (message.sender === socket?.id ? "ton message" : "ce message");
+  $("replyText").textContent = replyLabel(message);
+  $("replyComposer").hidden = false;
+  $("messageInput").focus();
+}
+function enableMessageGestures(item, message) {
+  let press = null;
+  let menu = null;
+  function closeMenu() {
+    menu?.remove();
+    menu = null;
+    document.removeEventListener("pointerdown", outside, true);
+    document.removeEventListener("keydown", escape);
+    if (closeActiveMessageMenu === closeMenu) closeActiveMessageMenu = null;
+  }
+  function outside(event) { if (!menu?.contains(event.target)) closeMenu(); }
+  function escape(event) { if (event.key === "Escape") closeMenu(); }
+  function openMenu() {
+    closeActiveMessageMenu?.();
+    closeMenu();
+    menu = document.createElement("div");
+    menu.className = "message-context-menu";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.textContent = "↩ Répondre";
+    action.addEventListener("click", () => { closeMenu(); selectReply(message); });
+    menu.append(action);
+    item.append(menu);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
+    closeActiveMessageMenu = closeMenu;
+  }
+  function reset() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+    item.style.removeProperty("--swipe-offset");
+    item.classList.remove("is-swiping");
+  }
+  item.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || event.target.closest("button, input, audio")) return;
+    reset();
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, long: false };
+    press.timer = setTimeout(() => {
+      if (!press) return;
+      press.long = true;
+      openMenu();
+    }, 500);
+    try { item.setPointerCapture(event.pointerId); } catch {}
+  });
+  item.addEventListener("pointermove", event => {
+    if (!press || press.id !== event.pointerId || press.long) return;
+    const dx = event.clientX - press.x, dy = event.clientY - press.y;
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) clearTimeout(press.timer);
+    if (Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx)) return reset();
+    if (dx < -10 && Math.abs(dx) > Math.abs(dy)) {
+      item.classList.add("is-swiping");
+      item.style.setProperty("--swipe-offset", Math.max(-75, dx) + "px");
+    }
+  });
+  item.addEventListener("pointerup", event => {
+    if (!press || press.id !== event.pointerId) return;
+    const dx = event.clientX - press.x, dy = event.clientY - press.y;
+    const swipe = !press.long && dx < -50 && Math.abs(dx) > Math.abs(dy);
+    reset();
+    if (swipe) selectReply(message);
+  });
+  item.addEventListener("pointercancel", reset);
+  item.addEventListener("lostpointercapture", reset);
+  item.addEventListener("contextmenu", event => {
+    if (event.target.closest("button, input, audio")) return;
+    event.preventDefault();
+    reset();
+    openMenu();
+  });
+}
 function decorateMessage(item, message) {
   if (message.reply) {
     const quote = document.createElement("button");
@@ -447,15 +527,9 @@ function decorateMessage(item, message) {
   reply.type = "button";
   reply.className = "message-reply";
   reply.textContent = "Répondre";
-  reply.addEventListener("click", () => {
-    if (!matched) return;
-    selectedReply = message;
-    $("replyAuthor").textContent = "Réponse à " + (message.sender === socket?.id ? "ton message" : "ce message");
-    $("replyText").textContent = replyLabel(message);
-    $("replyComposer").hidden = false;
-    $("messageInput").focus();
-  });
+  reply.addEventListener("click", () => selectReply(message));
   item.append(reply);
+  enableMessageGestures(item, message);
 }
 $("cancelReply").addEventListener("click", clearReply);
 function addMessage(text, mine, message = null) {
