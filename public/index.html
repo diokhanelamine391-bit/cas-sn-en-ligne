@@ -122,6 +122,14 @@
             <button class="primary-button" id="continueBtn" type="submit"><span>Lancer la discussion</span><svg class="icon"><use href="#i-arrow"/></svg></button>
             <p class="form-note" id="formNote" hidden><svg class="icon"><use href="#i-card"/></svg><span>Accès gratuit temporaire</span></p>
           </form>
+          <section class="location-share" aria-labelledby="locationShareTitle">
+            <div>
+              <h3 id="locationShareTitle">Partager ma zone approximative</h3>
+              <p>Facultatif. Si tu l’acceptes, une zone arrondie à environ 1 km sera visible par le propriétaire pendant ta connexion. Elle n’est pas montrée à ton interlocuteur et disparaît à la déconnexion. Tu peux arrêter le partage quand tu veux.</p>
+            </div>
+            <button class="sub-button" id="locationShareBtn" type="button">Partager ma zone</button>
+            <p class="location-status" id="locationStatus" role="status" aria-live="polite">Ta zone n’est pas partagée.</p>
+          </section>
         </section>
       </section>
 
@@ -217,7 +225,7 @@
     <ul class="community-rules">
       <li><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><p><strong>Réservé aux 18 ans et plus.</strong> En continuant, tu confirmes avoir au moins 18 ans.</p></li>
       <li><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><p><strong>Un espace de discussion, pas de rencontre.</strong> Respecte les limites et le refus de l’autre personne.</p></li>
-      <li><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><p>Ne partage pas ton numéro, ton adresse, ta localisation, tes liens ou tes comptes sociaux. Protège aussi tes informations de paiement.</p></li>
+      <li><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><p>Ne partage pas ton numéro, ton adresse exacte, ta localisation précise, tes liens ou tes comptes sociaux dans le chat. La zone approximative facultative reste visible uniquement au propriétaire si tu l’acceptes.</p></li>
       <li><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><p>Les insultes, menaces, propos haineux et demandes sexuelles sont interdits. Pour signaler un problème, ouvre le menu <strong>⋯</strong> dans la discussion.</p></li>
     </ul>
     <p class="community-reminder">Les messages sont éphémères. Évite d’envoyer une information personnelle ou sensible.</p>

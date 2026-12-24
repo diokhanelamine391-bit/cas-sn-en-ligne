@@ -39,7 +39,7 @@ function renderVisitors(visitors) {
   body.replaceChildren();
   if (!visitors.length) {
     const row = document.createElement("tr"), cell = document.createElement("td");
-    cell.colSpan = 5;
+    cell.colSpan = 6;
     cell.className = "empty";
     cell.textContent = "Personne n’est connecté pour le moment.";
     row.append(cell);
@@ -58,6 +58,15 @@ function renderVisitors(visitors) {
     status.append(badge);
     const reports = document.createElement("td");
     reports.textContent = String(visitor.reportCount);
+    const location = document.createElement("td");
+    if (visitor.location && Number.isFinite(visitor.location.latitude) && Number.isFinite(visitor.location.longitude)) {
+      const coordinate = new Intl.NumberFormat("fr-SN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      location.textContent = coordinate.format(visitor.location.latitude) + ", " + coordinate.format(visitor.location.longitude);
+      location.title = "Zone approximative partagée volontairement";
+    } else {
+      location.textContent = "Non partagée";
+      location.className = "muted";
+    }
     const since = document.createElement("td");
     since.textContent = formattedDate(visitor.connectedAt);
     const action = document.createElement("td");
@@ -68,7 +77,7 @@ function renderVisitors(visitors) {
     } else {
       action.append(makeButton("Bloquer", "danger", () => moderate(visitor.id, true)));
     }
-    row.append(identity, status, reports, since, action);
+    row.append(identity, status, reports, location, since, action);
     body.append(row);
   }
 }
@@ -152,6 +161,10 @@ async function refresh() {
     byId("online").textContent = String(data.online);
     byId("discussions").textContent = String(data.discussions);
     byId("searching").textContent = String(data.searching);
+    byId("knownVisitors").textContent = String(data.stats?.knownVisitors ?? 0);
+    byId("newVisitors24h").textContent = String(data.stats?.newVisitors24h ?? 0);
+    byId("totalReports").textContent = String(data.stats?.totalReports ?? 0);
+    byId("manualBlocks").textContent = String(data.stats?.manualBlocks ?? 0);
     renderVisitors(data.visitors || []);
     const blockedIds = new Set((data.blocks || []).map(block => block.visitor_id));
     renderReports(data.reports || [], blockedIds);

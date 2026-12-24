@@ -141,6 +141,7 @@ function createCasServer(config, options = {}) {
   app.get("/api/admin/overview", requireAdmin, asyncRoute(async (_req, res) => {
     const reports = await store.listAdminReports();
     const blocks = await store.listAdminBlocks();
+    const stats = await store.adminStats();
     const reportById = new Map(reports.map(report => [report.visitor_id, report]));
     const manualBlocks = new Map(blocks.map(block => [block.visitor_id, block]));
     const visitors = Array.from(io.sockets.sockets.values(), socket => {
@@ -152,12 +153,13 @@ function createCasServer(config, options = {}) {
         id: socket.data.visitorId,
         status: blocked ? "Bloqué" : socket.data.roomId ? "En discussion" : waiting.has(socket.id) ? "En recherche" : "Sur le site",
         connectedAt: socket.data.connectedAt || Date.now(),
+        location: socket.data.location || null,
         reportCount,
         blocked,
         manualBlocked: Boolean(manualBlock)
       };
     }).sort((a, b) => Number(b.status === "En discussion") - Number(a.status === "En discussion") || a.connectedAt - b.connectedAt);
-    res.json({ online: io.sockets.sockets.size, discussions: rooms.size, searching: waiting.size, visitors: visitors.slice(0, 500), reports, blocks });
+    res.json({ online: io.sockets.sockets.size, discussions: rooms.size, searching: waiting.size, stats, visitors: visitors.slice(0, 500), reports, blocks });
   }));
   app.post("/api/admin/visitors/:visitorId/block", requireAdmin, requireAdminSameOrigin, asyncRoute(async (req, res) => {
     const id = req.params.visitorId;
@@ -420,6 +422,24 @@ function createCasServer(config, options = {}) {
       limits.set(kind, bucket);
       return ok;
     }
+    socket.on("share-location", (raw, acknowledge) => {
+      const reply = typeof acknowledge === "function" ? acknowledge : () => {};
+      if (!allowed("location", 3, 0.05)) return reply({ ok: false });
+      if (raw === null) {
+        socket.data.location = null;
+        return reply({ ok: true, shared: false });
+      }
+      const latitude = Number(raw?.latitude);
+      const longitude = Number(raw?.longitude);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return reply({ ok: false });
+      // Ne conserver que la zone arrondie (environ 1 km), jamais les coordonnées précises.
+      socket.data.location = {
+        latitude: Math.round(latitude * 100) / 100,
+        longitude: Math.round(longitude * 100) / 100,
+        sharedAt: Date.now()
+      };
+      reply({ ok: true, shared: true });
+    });
     socket.on("find-partner", async raw => {
       if (!allowed("search", 5, 2)) return;
       try {

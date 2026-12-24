@@ -27,5 +27,6 @@ test("en-têtes de sécurité HTTPS", () => {
   assert.equal(headers["X-Content-Type-Options"], "nosniff");
   assert.match(headers["Content-Security-Policy"], /frame-ancestors 'none'/);
   assert.ok(headers["Content-Security-Policy"].includes("wss://cassnconnect.com"));
+  assert.match(headers["Permissions-Policy"], /geolocation=\(self\)/);
   assert.ok(headers["Strict-Transport-Security"]);
 });

@@ -33,7 +33,7 @@ h1 { margin-bottom: 8px; font-size: clamp(30px, 5vw, 42px); letter-spacing: -.04
 .intro > p:last-child { color: var(--muted); line-height: 1.6; margin-bottom: 0; }
 .notice { padding: 12px 15px; color: #c8f9e8; background: #12352e; border: 1px solid #23614f; border-radius: 12px; }
 .notice.error { color: #ffe0e2; background: #3a1e25; border-color: #70404b; }
-.metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 10px 0 20px; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 14px; margin: 10px 0 20px; }
 .metric, .panel { border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--panel), transparent 5%); box-shadow: 0 14px 36px #0002; }
 .metric { padding: 18px 20px; display: grid; gap: 5px; }
 .metric span, .metric small, .muted, .footnote, footer { color: var(--muted); }

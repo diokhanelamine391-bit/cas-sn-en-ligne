@@ -10,6 +10,7 @@ const topics = {
 let state = null;
 let resumingLegacy = false;
 let socket = null;
+let sharedLocation = null;
 let currentPrefs = null;
 let matched = false;
 let chatRoomId = null;
@@ -844,6 +845,7 @@ function connectSocket() {
   socket = io({ autoConnect: false, transports: ["websocket", "polling"], tryAllTransports: true });
   bindVoiceEvents(socket);
   socket.on("connect", () => {
+    if (sharedLocation) socket.emit("share-location", sharedLocation);
     if (!$("chatView").hidden && currentPrefs) {
       searching();
       socket.emit("find-partner", currentPrefs);
@@ -938,6 +940,76 @@ function connectSocket() {
   });
   socket.connect();
 }
+
+function setLocationShare(active, message) {
+  const button = $("locationShareBtn");
+  const status = $("locationStatus");
+  button.textContent = active ? "Arrêter le partage" : "Partager ma zone";
+  button.setAttribute("aria-pressed", String(active));
+  status.textContent = message;
+}
+
+function waitForSocket() {
+  if (socket?.connected) return Promise.resolve();
+  if (!socket) connectSocket();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(new Error("Connexion indisponible. Réessaie.")), 10000);
+    function cleanup() {
+      clearTimeout(timer);
+      socket.off("connect", onConnect);
+      socket.off("connect_error", onError);
+    }
+    function finish(error) {
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    }
+    function onConnect() { finish(); }
+    function onError() { finish(new Error("Connexion indisponible. Réessaie.")); }
+    socket.once("connect", onConnect);
+    socket.once("connect_error", onError);
+    if (socket.connected) finish();
+  });
+}
+
+$("locationShareBtn").addEventListener("click", () => {
+  if (sharedLocation) {
+    sharedLocation = null;
+    socket?.emit("share-location", null);
+    setLocationShare(false, "Le partage de ta zone est arrêté.");
+    return;
+  }
+  if (!navigator.geolocation) {
+    setLocationShare(false, "La localisation n’est pas disponible sur cet appareil.");
+    return;
+  }
+  const button = $("locationShareBtn");
+  button.disabled = true;
+  $("locationStatus").textContent = "Ton navigateur va demander ton autorisation.";
+  navigator.geolocation.getCurrentPosition(async position => {
+    button.disabled = false;
+    const latitude = Math.round(position.coords.latitude * 100) / 100;
+    const longitude = Math.round(position.coords.longitude * 100) / 100;
+    sharedLocation = { latitude, longitude };
+    try {
+      await waitForSocket();
+      const result = await new Promise(resolve => {
+        socket.timeout(6000).emit("share-location", sharedLocation, (error, response) => resolve({ error, response }));
+      });
+      if (result.error || !result.response?.ok) throw new Error("Le partage n’a pas pu être confirmé. Réessaie.");
+      setLocationShare(true, "Ta zone approximative est partagée pendant ta connexion.");
+    } catch (error) {
+      sharedLocation = null;
+      setLocationShare(false, error.message);
+    }
+  }, error => {
+    button.disabled = false;
+    const message = error.code === error.PERMISSION_DENIED
+      ? "Tu as refusé la localisation. Rien n’a été partagé."
+      : "La zone n’a pas pu être obtenue. Réessaie si tu le souhaites.";
+    setLocationShare(false, message);
+  }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 });
+});
 
 $("setupForm").addEventListener("submit", async event => {
   event.preventDefault();  if (state?.access?.blocked) {

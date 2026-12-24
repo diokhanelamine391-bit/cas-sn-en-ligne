@@ -28,7 +28,9 @@ test("un seul vocal est affiché après plusieurs entrées en discussion", () =>
     recordingIndicator: { hidden: true },
     chatStatus: { hidden: false },
     landing: { hidden: false },
-    chatView: { hidden: true }
+    chatView: { hidden: true },
+    locationShareBtn: { addEventListener() {} },
+    locationStatus: { textContent: "" }
   };
   const voices = [];
   const context = vm.createContext({
@@ -47,7 +49,7 @@ test("un seul vocal est affiché après plusieurs entrées en discussion", () =>
     canVibrate: false
   });
   vm.runInContext(
-    "let socket = null, matched = true, previewMode = false, currentPrefs = null;\n" +
+    "let socket = null, matched = true, previewMode = false, currentPrefs = null, sharedLocation = null;\n" +
     section("function bindVoiceEvents(", "function startChat(") +
     section("function startChat(", "function showLanding(") +
     section("function connectSocket()", '$("setupForm").addEventListener('),
