@@ -366,8 +366,8 @@ socket.on("send-voice", (voice, acknowledge) => {
   const reply = ok => { if (typeof acknowledge === "function") acknowledge({ ok }); };
   if (!socket.data.roomId || !hasAccess(socket)) return reply(false);
   if (!voice || voice.roomId !== socket.data.roomId || !Buffer.isBuffer(voice.audio) || !voice.audio.length || voice.audio.length > 900000) return reply(false);
-  if (typeof voice.mimeType !== "string" ||
-      !/^audio\/(webm|mp4|ogg)(?:;[a-z0-9=., _-]+)?$/i.test(voice.mimeType)) return reply(false);
+  if (typeof voice.mimeType !== "string" || voice.mimeType.length > 200 ||
+      !/^audio\/(webm|mp4|ogg)(?:\s*;\s*[a-z0-9_-]+\s*=\s*(?:"[^"\r\n;]{1,80}"|[a-z0-9=., _+-]{1,80}))*$/i.test(voice.mimeType)) return reply(false);
   if (!allowed("voice", 3, .3)) return reply(false);
 
   const message = rememberMessage("voice", "Message vocal", voice.replyId);

@@ -79,6 +79,7 @@ test("deux personnes activent un accès, discutent et quittent le salon", async 
     assert.equal((await voiceReply({ audio: Buffer.from([1]), mimeType: "text/html" })).ok, false);
     assert.equal((await voiceReply({ audio: Buffer.alloc(900001), mimeType: "audio/webm" })).ok, false);
     assert.equal((await voiceReply({ audio: Buffer.from([1]), mimeType: "audio/webm;codecs=opus" })).ok, true);
+    assert.equal((await voiceReply({ audio: Buffer.from([1]), mimeType: 'audio/mp4;codecs="mp4a.40.2"' })).ok, true);
     const confirmation = await new Promise((resolve, reject) => {
       a.timeout(3000).emit("send-message", { roomId: firstMatch.roomId, text: "Encore !" }, (error, result) => {
         if (error) reject(error);

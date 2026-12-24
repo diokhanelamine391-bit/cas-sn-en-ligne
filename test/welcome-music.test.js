@@ -22,6 +22,7 @@ test("la musique continue pendant les choix et s’arrête à l’entrée du cha
   }
   const context = vm.createContext({
     Audio: AudioMock,
+    communityRulesDialog: { open: false },
     $: id => id === "landing" ? landing : button,
     document: { addEventListener(name, fn) { handlers[name] = fn; } }
   });

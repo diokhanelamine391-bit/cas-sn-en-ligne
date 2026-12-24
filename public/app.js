@@ -1284,6 +1284,19 @@ function finishVoiceRecording(cancelled = false) {
 $( "cancelVoiceBtn" ).addEventListener("click", () => finishVoiceRecording(true));
 $( "sendVoiceBtn" ).addEventListener("click", () => finishVoiceRecording());
 
+function createVoiceRecorder(stream) {
+  const formats = ["audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+  for (const mimeType of formats) {
+    try {
+      if (typeof MediaRecorder.isTypeSupported === "function" && !MediaRecorder.isTypeSupported(mimeType)) continue;
+      const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 48000 });
+      return { recorder, mimeType };
+    } catch {}
+  }
+  const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 48000 });
+  return { recorder, mimeType: "" };
+}
+
 async function startVoiceRecording(mode, gesture = null) {
   if (!matched || !chatRoomId || previewMode || !socket?.connected || voiceOpening || voiceSession) return;
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -1300,9 +1313,7 @@ async function startVoiceRecording(mode, gesture = null) {
       stream.getTracks().forEach(track => track.stop());
       return;
     }
-    const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]
-      .find(type => MediaRecorder.isTypeSupported?.(type));
-    const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : { audioBitsPerSecond: 48000 });
+    const { recorder, mimeType: requestedMimeType } = createVoiceRecorder(stream);
     const chunks = [];
     const session = { recorder, roomId, cancelled: false, started: Date.now() };
     voiceSession = session;
@@ -1319,13 +1330,13 @@ async function startVoiceRecording(mode, gesture = null) {
           toast("Maintiens le micro un peu plus longtemps.");
           return;
         }
-        const type = recorder.mimeType || chunks[0]?.type || "audio/webm";
+        const type = recorder.mimeType || chunks.find(chunk => chunk.type)?.type || requestedMimeType || "audio/webm";
         const blob = new Blob(chunks, { type });
         if (!blob.size) return toast("Aucun son enregistré. Réessaie.");
         if (blob.size > 900000) return toast("Le vocal est trop long. Réessaie plus court.");
         const audio = await blob.arrayBuffer();
         if (!matched || chatRoomId !== roomId || !socket?.connected) return;
-        socket.timeout(8000).emit("send-voice", { audio, mimeType: type, roomId, replyId: selectedReply?.id }, (error, response) => {
+        socket.timeout(20000).emit("send-voice", { audio, mimeType: type, roomId, replyId: selectedReply?.id }, (error, response) => {
           if (error || !response?.ok) toast("Le vocal n’a pas été confirmé. Vérifie la connexion.");
         });
         clearReply();
